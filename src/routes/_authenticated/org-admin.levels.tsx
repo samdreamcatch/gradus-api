@@ -24,6 +24,7 @@ import {
 import { NoSportsCard, SportFilter, useOrgId } from "@/components/org-admin/org-shared";
 import { sportDisplayLabel } from "@/lib/coach-sports";
 import { listOrgLevels, saveOrgLevels } from "@/lib/org-content.functions";
+import { clampPracticeHours, MAX_PRACTICE_HOURS_PER_WEEK } from "@/lib/org-levels";
 
 export const Route = createFileRoute("/_authenticated/org-admin/levels")({
   head: () => ({
@@ -88,7 +89,7 @@ function OrgLevelsPage() {
             .map((r) => ({
               levelKey: r.levelKey,
               label: r.label.trim(),
-              practiceHoursPerWeek: Math.max(0, Number(r.hours) || 0),
+              practiceHoursPerWeek: clampPracticeHours(Number(r.hours)),
               archived: r.archived,
             })),
         },
@@ -184,6 +185,10 @@ function OrgLevelsPage() {
                           inputMode="decimal"
                           value={r.hours}
                           onChange={(e) => set(i, { hours: e.target.value })}
+                          onBlur={() => {
+                            if (Number(r.hours) > MAX_PRACTICE_HOURS_PER_WEEK)
+                              set(i, { hours: String(MAX_PRACTICE_HOURS_PER_WEEK) });
+                          }}
                         />
                       </TableCell>
                       <TableCell>

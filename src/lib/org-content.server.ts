@@ -13,6 +13,7 @@
 import type { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { SPORTS } from "./coach-sports";
 import { dbError } from "./db-error";
+import { clampPracticeHours } from "./org-levels";
 import { policyClient } from "./club-policy-schema";
 import {
   appliesToSelf,
@@ -447,7 +448,9 @@ async function syncLevels(admin: Admin, coachId: string, orgId: string) {
     if (!untouched) continue;
     const r = await admin
       .from("coach_levels")
-      .update({ practice_hours_per_week: c.practice_hours_per_week })
+      // org_levels has no upper check, so a value saved before the 40-hour cap may
+      // still be there. coach_levels refuses it, which would stop the whole sync.
+      .update({ practice_hours_per_week: clampPracticeHours(Number(c.practice_hours_per_week)) })
       .eq("id", l.id);
     if (r.error) dbError(r.error);
   }
