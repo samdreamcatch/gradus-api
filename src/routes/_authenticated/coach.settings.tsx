@@ -456,7 +456,9 @@ function PlanSection({
 
     let description: string | undefined;
     if (status === "trialing" && trialEnd) {
-      description = `Free trial — your card is charged on ${trialEnd}.`;
+      description = profile.trialNeedsCard
+        ? `Free until ${trialEnd}. Add a card to stay on this plan after that.`
+        : `Free trial — your card is charged on ${trialEnd}.`;
     } else if (profile.billingPastDue) {
       description = "Payment failed — update your card in the billing portal.";
     } else if (status === "canceled" && periodEnd) {

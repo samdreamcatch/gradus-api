@@ -55,7 +55,6 @@ function PromoCodesPage() {
   const [percentOff, setPercentOff] = useState(0);
   const [duration, setDuration] = useState<"forever" | "repeating">("forever");
   const [durationInMonths, setDurationInMonths] = useState<number>(3);
-  const [cardRequired, setCardRequired] = useState(true);
   const [appliesToPlans, setAppliesToPlans] = useState<("coach" | "coach_pro")[]>([
     "coach",
     "coach_pro",
@@ -90,7 +89,6 @@ function PromoCodesPage() {
           active: true,
           duration,
           durationInMonths: duration === "repeating" ? durationInMonths : null,
-          cardRequired,
           appliesToPlans,
         },
       });
@@ -100,7 +98,6 @@ function PromoCodesPage() {
       setPercentOff(0);
       setDuration("forever");
       setDurationInMonths(3);
-      setCardRequired(true);
       setAppliesToPlans(["coach", "coach_pro"]);
       toast.success("Promo code created");
       await Promise.all([
@@ -132,7 +129,6 @@ function PromoCodesPage() {
       active?: boolean;
       duration?: "forever" | "repeating";
       durationInMonths?: number | null;
-      cardRequired?: boolean;
       appliesToPlans?: ("coach" | "coach_pro")[];
     },
   ) => {
@@ -388,19 +384,6 @@ function PromoCodesPage() {
                 </Button>
               </div>
             </div>
-            <div className="flex items-center gap-3 sm:col-span-2">
-              <Switch
-                id="new-card-required"
-                checked={cardRequired}
-                onCheckedChange={(v) => setCardRequired(v === true)}
-              />
-              <Label htmlFor="new-card-required" className="cursor-pointer">
-                Card required at checkout
-              </Label>
-              <span className="text-xs text-text-tertiary">
-                Off = 100% off codes can start without a card on file.
-              </span>
-            </div>
           </div>
 
           {error && <p className="sm:col-span-2 text-sm text-destructive">{error}</p>}
@@ -467,16 +450,6 @@ function PromoCodesPage() {
                     className="px-3 py-3"
                   >
                     Plans
-                  </Eyebrow>
-                  <Eyebrow
-                    as="th"
-                    size="caption"
-                    tone="tertiary"
-                    weight="normal"
-                    tracking="wide"
-                    className="px-3 py-3 text-center"
-                  >
-                    Card
                   </Eyebrow>
                   <Eyebrow
                     as="th"
@@ -646,15 +619,6 @@ function PromoCodesPage() {
                             );
                           })}
                         </div>
-                      </td>
-                      <td className="px-3 py-3 align-top text-center">
-                        <Switch
-                          checked={row.card_required !== false}
-                          onCheckedChange={(v) =>
-                            void updateField(row.code, { cardRequired: v === true })
-                          }
-                          aria-label={`Card required for ${row.code}`}
-                        />
                       </td>
 
                       <td className="px-3 py-3 text-right">
@@ -848,12 +812,6 @@ function PromoCodeDetailSheet({
                     .map((p) => (p === "coach_pro" ? "Coach Pro" : "Coach"))
                     .join(", ") || "—"}
                 </dd>
-              </div>
-              <div>
-                <dt className="text-xs uppercase tracking-wide text-text-tertiary">
-                  Card required
-                </dt>
-                <dd className="text-text-primary">{row.card_required === false ? "No" : "Yes"}</dd>
               </div>
               <div>
                 <dt className="text-xs uppercase tracking-wide text-text-tertiary">

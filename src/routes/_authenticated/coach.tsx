@@ -76,9 +76,10 @@ function CoachLayout() {
 }
 
 /**
- * Nudge for legacy card-free trials: the coach is trialing on Stripe but has
- * no payment method on file, so the first charge after the trial would fail.
- * Access is never revoked — this is a prompt only.
+ * Nudge for card-free trials (free-months codes and the founding trial start
+ * with no card): with no payment method on file when the trial ends, Stripe
+ * cancels the subscription. Founding coaches go back to the Founding plan;
+ * everyone else lands on the paywall.
  */
 function TrialCardBanner() {
   const { data, isLoading, error } = useQuery(coachProfileQueryOptions);

@@ -58,11 +58,14 @@ export async function syncCoachSubscription(
 
   const { data: existing } = await supabase
     .from("coach_profiles")
-    .select("entitlement, stripe_subscription_id, subscription_status, subscription_tier")
+    .select(
+      "entitlement, stripe_subscription_id, subscription_status, subscription_tier, founding_coach",
+    )
     .eq("user_id", userId)
     .maybeSingle();
   const currentEnt = (existing as any)?.entitlement as string | undefined;
   const currentSubId = (existing as any)?.stripe_subscription_id as string | undefined;
+  const foundingCoach = Boolean((existing as any)?.founding_coach);
   const currentStatus = (existing as any)?.subscription_status as string | undefined;
   const currentTier = (existing as any)?.subscription_tier as string | undefined;
   const currentIsActive = isActive(currentStatus);
@@ -87,7 +90,15 @@ export async function syncCoachSubscription(
   //    subscription is not active (e.g. incomplete, canceled races).
   const preserve =
     !incomingIsActive && (currentEnt === "club_covered" || currentEnt === "promo_free");
-  const nextEnt = preserve ? currentEnt : incomingIsActive ? "paid" : "pending";
+  //  - A founding coach whose subscription is canceled (e.g. a no-card Pro
+  //    trial Stripe cancels at trial end) goes back to the free Founding plan.
+  const nextEnt = preserve
+    ? currentEnt
+    : incomingIsActive
+      ? "paid"
+      : foundingCoach && subscription.status === "canceled"
+        ? "promo_free"
+        : "pending";
 
   const { error } = await supabase
     .from("coach_profiles")
@@ -95,7 +106,9 @@ export async function syncCoachSubscription(
       stripe_customer_id: customerId,
       stripe_subscription_id: subscription.id,
       subscription_status: subscription.status,
-      subscription_tier: tier,
+      // Effective tier reads subscription_tier alone, so an ended subscription
+      // must not write a paid tier onto a coach who stays on a free plan.
+      subscription_tier: incomingIsActive || nextEnt === "pending" ? tier : null,
       subscription_environment: env,
       trial_ends_at: trialEnd ? new Date(trialEnd * 1000).toISOString() : null,
       current_period_end: periodEnd ? new Date(periodEnd * 1000).toISOString() : null,
@@ -107,7 +120,8 @@ export async function syncCoachSubscription(
     console.error("syncCoachSubscription: failed to update coach_profiles", error);
     throw error;
   }
-  if (nextEnt !== currentEnt || tier !== (currentTier ?? null)) {
+  const writtenTier = incomingIsActive || nextEnt === "pending" ? tier : null;
+  if (nextEnt !== currentEnt || writtenTier !== (currentTier ?? null)) {
     await pushEntitlementChanged(supabase, userId);
   }
 }
@@ -121,7 +135,7 @@ export async function markCoachSubscriptionDeleted(
 
   const { data: existing } = await supabase
     .from("coach_profiles")
-    .select("entitlement, stripe_subscription_id")
+    .select("entitlement, stripe_subscription_id, founding_coach")
     .eq("user_id", userId)
     .maybeSingle();
   const currentEnt = (existing as any)?.entitlement as string | undefined;
@@ -129,16 +143,31 @@ export async function markCoachSubscriptionDeleted(
   const currentSubId = (existing as any)?.stripe_subscription_id as string | undefined;
   if (currentSubId && currentSubId !== subscription.id) return;
 
+  // Founding coaches are free for life: when their paid plan or Pro trial
+  // ends, they land back on the Founding plan (same write as
+  // restoreFoundingCoachTier), not on the paywall.
+  const backToFounding = !preserve && Boolean((existing as any)?.founding_coach);
   const { error } = await supabase
     .from("coach_profiles")
-    .update({
-      subscription_status: "canceled",
-      entitlement: preserve ? currentEnt : "pending",
-    })
+    .update(
+      backToFounding
+        ? {
+            subscription_status: "canceled",
+            entitlement: "promo_free",
+            subscription_tier: null,
+            stripe_subscription_id: null,
+          }
+        : {
+            subscription_status: "canceled",
+            entitlement: preserve ? currentEnt : "pending",
+          },
+    )
     .eq("user_id", userId);
   if (error) {
     console.error("markCoachSubscriptionDeleted: failed to update coach_profiles", error);
     return;
   }
-  if (!preserve && currentEnt !== "pending") await pushEntitlementChanged(supabase, userId);
+  if (!preserve && currentEnt !== (backToFounding ? "promo_free" : "pending")) {
+    await pushEntitlementChanged(supabase, userId);
+  }
 }

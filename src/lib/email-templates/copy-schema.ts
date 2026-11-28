@@ -770,13 +770,13 @@ export const EMAIL_COPY_SCHEMA: Record<string, TemplateCopy> = {
       footer: "Questions about billing? Just reply to this email.",
 
       subjectTrialEnding: "Your Gradus free trial ends in 3 days",
-      previewTrialEnding: "Your card will be charged on {eventDate} unless you cancel",
+      previewTrialEnding: "Your free trial ends on {eventDate}",
       eyebrowTrialEnding: "Trial ending soon",
       headingTrialEnding: "Your free trial ends {eventDate}, {firstName}.",
       bodyTrialEnding:
-        "Heads up — your free trial of <strong>{planLabel}</strong> ends on <strong>{eventDate}</strong>. When it does, the card on file is charged and your plan continues without interruption.",
+        "Heads up — your free trial of <strong>{planLabel}</strong> ends on <strong>{eventDate}</strong>. If you have a card on file, it's charged then and your plan continues without interruption. If you don't, add one in billing settings before {eventDate} to keep your plan — otherwise it ends with your trial.",
       detailTrialEnding:
-        "Nothing to do if you'd like to keep going. If you'd rather not continue, you can cancel any time before {eventDate} in billing settings and you won't be charged.",
+        "If you'd rather not continue, you can cancel any time before {eventDate} in billing settings and you won't be charged.",
       ctaLabelTrialEnding: "Manage my plan",
 
       subjectPaymentFailed: "We couldn't process your Gradus payment",

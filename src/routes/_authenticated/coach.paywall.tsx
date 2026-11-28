@@ -1,4 +1,5 @@
 import { FOUNDING_PRO_TRIAL_MONTHS } from "@/lib/paywall-flag";
+import { MAX_FREE_TRIAL_MONTHS } from "@/lib/checkout-free-start";
 import { createFileRoute, redirect, useNavigate } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -84,6 +85,7 @@ type PromoState =
       label: string;
       durationInMonths: number | null;
       duration: "forever" | "repeating";
+      percentOff: number;
     }
   | { status: "invalid"; message: string };
 
@@ -306,6 +308,7 @@ function PaywallPage() {
           label: res.label ?? code,
           duration: res.duration,
           durationInMonths: res.durationInMonths,
+          percentOff: res.percentOff,
         });
       })
       .catch(() => setPromo({ status: "idle" }));
@@ -430,6 +433,7 @@ function PaywallPage() {
         label: res.label ?? code,
         duration: res.duration,
         durationInMonths: res.durationInMonths,
+        percentOff: res.percentOff,
       });
     } catch {
       setPromo({ status: "invalid", message: "Couldn't check that code." });
@@ -612,11 +616,18 @@ function PaywallPage() {
   }
 
   const proPromoMonths = promo.status === "valid" ? (promo.durationInMonths ?? 0) : 0;
-  // Founding coaches get a one-time 1-month Pro trial (card required, no promo needed).
+  // Founding coaches get a one-time Pro trial (no card, no promo needed).
   const foundingProTrialAvailable =
     isFoundingCoach && !foundingProTrialUsed && promo.status !== "valid";
   const proMonths =
     proPromoMonths > 0 ? proPromoMonths : foundingProTrialAvailable ? FOUNDING_PRO_TRIAL_MONTHS : 0;
+  // Free starts take no card (checkout-free-start.ts); partial discounts still do.
+  const promoFree =
+    promo.status === "valid" &&
+    promo.percentOff >= 100 &&
+    proPromoMonths > 0 &&
+    proPromoMonths <= MAX_FREE_TRIAL_MONTHS;
+  const proStartNoCard = proPromoMonths > 0 ? promoFree : foundingProTrialAvailable;
   const proCtaLabel =
     proMonths > 0 ? `Start ${proMonths} month${proMonths === 1 ? "" : "s"} free` : "Continue";
 
@@ -776,7 +787,7 @@ function PaywallPage() {
                 {foundingTrialHere && (
                   <p className="mt-2 inline-flex items-center gap-1 rounded-md bg-accent/15 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-accent-ink sm:text-[11px]">
                     <Sparkles className="h-3 w-3" /> Founding · {FOUNDING_PRO_TRIAL_MONTHS} months
-                    free · card required
+                    free · no card needed
                   </p>
                 )}
 
@@ -872,7 +883,9 @@ function PaywallPage() {
                 {isPro && !isCurrentTier && (
                   <p className="mt-2 text-center text-[11px] text-text-tertiary">
                     {proMonths > 0
-                      ? `Card required — you won't be charged until your ${proMonths} free month${proMonths === 1 ? "" : "s"} end${proMonths === 1 ? "s" : ""}. Cancel anytime.`
+                      ? proStartNoCard
+                        ? `No card needed. To keep Coach Pro after your ${proMonths} free month${proMonths === 1 ? "" : "s"}, add a card before ${proMonths === 1 ? "it ends" : "they end"}.`
+                        : `Card required — you won't be charged until your ${proMonths} free month${proMonths === 1 ? "" : "s"} end${proMonths === 1 ? "s" : ""}. Cancel anytime.`
                       : "Cancel anytime"}
                   </p>
                 )}
@@ -1000,8 +1013,10 @@ function PaywallPage() {
                       applied
                     </p>
                     <p className="mt-0.5 text-xs text-text-secondary">
-                      {promo.label} — applies to Coach Pro. Card required, charges resume after free
-                      months.
+                      {promo.label} — applies to Coach Pro.{" "}
+                      {promoFree
+                        ? "No card needed."
+                        : "Card required, charges resume after free months."}
                     </p>
                   </div>
                   <button

@@ -362,8 +362,7 @@ function PaywallPreview() {
                       applied
                     </p>
                     <p className="mt-0.5 text-xs text-text-secondary">
-                      3 months free — applies to Coach Pro. Card required, charges resume after free
-                      months.
+                      3 months free — applies to Coach Pro. No card needed.
                     </p>
                   </div>
                   <button
