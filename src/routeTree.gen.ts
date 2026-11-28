@@ -151,6 +151,7 @@ import { Route as ApiPublicPaymentsWebhookRouteImport } from './routes/api/publi
 import { Route as ApiPublicWebhooksAppStoreRouteImport } from './routes/api/public/webhooks/app-store'
 import { Route as ApiPublicWebhooksKwsRouteImport } from './routes/api/public/webhooks/kws'
 import { Route as ApiV1AdultAthleteGoalsRouteImport } from './routes/api/v1/adult-athlete/goals'
+import { Route as ApiV1AdultAthleteInviteCodeRouteImport } from './routes/api/v1/adult-athlete/invite-code'
 import { Route as ApiV1AdultAthleteOnboardingRouteImport } from './routes/api/v1/adult-athlete/onboarding'
 import { Route as ApiV1AnalyticsEventsRouteImport } from './routes/api/v1/analytics/events'
 import { Route as ApiV1AthleteMeRouteImport } from './routes/api/v1/athlete/me'
@@ -334,6 +335,7 @@ import { Route as ApiV1CoachAthletesIdBillingRouteImport } from './routes/api/v1
 import { Route as ApiV1CoachAthletesIdBriefingRouteImport } from './routes/api/v1/coach/athletes/$id/briefing'
 import { Route as ApiV1CoachAthletesIdPracticeTargetRouteImport } from './routes/api/v1/coach/athletes/$id/practice-target'
 import { Route as ApiV1CoachAthletesIdRateRouteImport } from './routes/api/v1/coach/athletes/$id/rate'
+import { Route as ApiV1CoachAthletesIdStartingLevelsRouteImport } from './routes/api/v1/coach/athletes/$id/starting-levels'
 import { Route as ApiV1CoachCompetitionsIdRosterRouteImport } from './routes/api/v1/coach/competitions/$id/roster'
 import { Route as ApiV1CoachInvoicesIdIndexRouteImport } from './routes/api/v1/coach/invoices/$id/index'
 import { Route as ApiV1CoachInvoicesIdStatusRouteImport } from './routes/api/v1/coach/invoices/$id/status'
@@ -1178,6 +1180,12 @@ const ApiV1AdultAthleteGoalsRoute = ApiV1AdultAthleteGoalsRouteImport.update({
   path: '/api/v1/adult-athlete/goals',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiV1AdultAthleteInviteCodeRoute =
+  ApiV1AdultAthleteInviteCodeRouteImport.update({
+    id: '/api/v1/adult-athlete/invite-code',
+    path: '/api/v1/adult-athlete/invite-code',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const ApiV1AdultAthleteOnboardingRoute =
   ApiV1AdultAthleteOnboardingRouteImport.update({
     id: '/api/v1/adult-athlete/onboarding',
@@ -2170,6 +2178,12 @@ const ApiV1CoachAthletesIdRateRoute =
     path: '/api/v1/coach/athletes/$id/rate',
     getParentRoute: () => rootRouteImport,
   } as any)
+const ApiV1CoachAthletesIdStartingLevelsRoute =
+  ApiV1CoachAthletesIdStartingLevelsRouteImport.update({
+    id: '/api/v1/coach/athletes/$id/starting-levels',
+    path: '/api/v1/coach/athletes/$id/starting-levels',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const ApiV1CoachCompetitionsIdRosterRoute =
   ApiV1CoachCompetitionsIdRosterRouteImport.update({
     id: '/api/v1/coach/competitions/$id/roster',
@@ -2567,6 +2581,7 @@ export interface FileRoutesByFullPath {
   '/api/public/webhooks/app-store': typeof ApiPublicWebhooksAppStoreRoute
   '/api/public/webhooks/kws': typeof ApiPublicWebhooksKwsRoute
   '/api/v1/adult-athlete/goals': typeof ApiV1AdultAthleteGoalsRoute
+  '/api/v1/adult-athlete/invite-code': typeof ApiV1AdultAthleteInviteCodeRoute
   '/api/v1/adult-athlete/onboarding': typeof ApiV1AdultAthleteOnboardingRoute
   '/api/v1/analytics/events': typeof ApiV1AnalyticsEventsRoute
   '/api/v1/athlete/me': typeof ApiV1AthleteMeRoute
@@ -2756,6 +2771,7 @@ export interface FileRoutesByFullPath {
   '/api/v1/coach/athletes/$id/briefing': typeof ApiV1CoachAthletesIdBriefingRoute
   '/api/v1/coach/athletes/$id/practice-target': typeof ApiV1CoachAthletesIdPracticeTargetRoute
   '/api/v1/coach/athletes/$id/rate': typeof ApiV1CoachAthletesIdRateRoute
+  '/api/v1/coach/athletes/$id/starting-levels': typeof ApiV1CoachAthletesIdStartingLevelsRoute
   '/api/v1/coach/competitions/$id/roster': typeof ApiV1CoachCompetitionsIdRosterRoute
   '/api/v1/coach/invoices/$id/status': typeof ApiV1CoachInvoicesIdStatusRoute
   '/api/v1/coach/moves/$id/archive': typeof ApiV1CoachMovesIdArchiveRoute
@@ -2932,6 +2948,7 @@ export interface FileRoutesByTo {
   '/api/public/webhooks/app-store': typeof ApiPublicWebhooksAppStoreRoute
   '/api/public/webhooks/kws': typeof ApiPublicWebhooksKwsRoute
   '/api/v1/adult-athlete/goals': typeof ApiV1AdultAthleteGoalsRoute
+  '/api/v1/adult-athlete/invite-code': typeof ApiV1AdultAthleteInviteCodeRoute
   '/api/v1/adult-athlete/onboarding': typeof ApiV1AdultAthleteOnboardingRoute
   '/api/v1/analytics/events': typeof ApiV1AnalyticsEventsRoute
   '/api/v1/athlete/me': typeof ApiV1AthleteMeRoute
@@ -3121,6 +3138,7 @@ export interface FileRoutesByTo {
   '/api/v1/coach/athletes/$id/briefing': typeof ApiV1CoachAthletesIdBriefingRoute
   '/api/v1/coach/athletes/$id/practice-target': typeof ApiV1CoachAthletesIdPracticeTargetRoute
   '/api/v1/coach/athletes/$id/rate': typeof ApiV1CoachAthletesIdRateRoute
+  '/api/v1/coach/athletes/$id/starting-levels': typeof ApiV1CoachAthletesIdStartingLevelsRoute
   '/api/v1/coach/competitions/$id/roster': typeof ApiV1CoachCompetitionsIdRosterRoute
   '/api/v1/coach/invoices/$id/status': typeof ApiV1CoachInvoicesIdStatusRoute
   '/api/v1/coach/moves/$id/archive': typeof ApiV1CoachMovesIdArchiveRoute
@@ -3305,6 +3323,7 @@ export interface FileRoutesById {
   '/api/public/webhooks/app-store': typeof ApiPublicWebhooksAppStoreRoute
   '/api/public/webhooks/kws': typeof ApiPublicWebhooksKwsRoute
   '/api/v1/adult-athlete/goals': typeof ApiV1AdultAthleteGoalsRoute
+  '/api/v1/adult-athlete/invite-code': typeof ApiV1AdultAthleteInviteCodeRoute
   '/api/v1/adult-athlete/onboarding': typeof ApiV1AdultAthleteOnboardingRoute
   '/api/v1/analytics/events': typeof ApiV1AnalyticsEventsRoute
   '/api/v1/athlete/me': typeof ApiV1AthleteMeRoute
@@ -3494,6 +3513,7 @@ export interface FileRoutesById {
   '/api/v1/coach/athletes/$id/briefing': typeof ApiV1CoachAthletesIdBriefingRoute
   '/api/v1/coach/athletes/$id/practice-target': typeof ApiV1CoachAthletesIdPracticeTargetRoute
   '/api/v1/coach/athletes/$id/rate': typeof ApiV1CoachAthletesIdRateRoute
+  '/api/v1/coach/athletes/$id/starting-levels': typeof ApiV1CoachAthletesIdStartingLevelsRoute
   '/api/v1/coach/competitions/$id/roster': typeof ApiV1CoachCompetitionsIdRosterRoute
   '/api/v1/coach/invoices/$id/status': typeof ApiV1CoachInvoicesIdStatusRoute
   '/api/v1/coach/moves/$id/archive': typeof ApiV1CoachMovesIdArchiveRoute
@@ -3678,6 +3698,7 @@ export interface FileRouteTypes {
     | '/api/public/webhooks/app-store'
     | '/api/public/webhooks/kws'
     | '/api/v1/adult-athlete/goals'
+    | '/api/v1/adult-athlete/invite-code'
     | '/api/v1/adult-athlete/onboarding'
     | '/api/v1/analytics/events'
     | '/api/v1/athlete/me'
@@ -3867,6 +3888,7 @@ export interface FileRouteTypes {
     | '/api/v1/coach/athletes/$id/briefing'
     | '/api/v1/coach/athletes/$id/practice-target'
     | '/api/v1/coach/athletes/$id/rate'
+    | '/api/v1/coach/athletes/$id/starting-levels'
     | '/api/v1/coach/competitions/$id/roster'
     | '/api/v1/coach/invoices/$id/status'
     | '/api/v1/coach/moves/$id/archive'
@@ -4043,6 +4065,7 @@ export interface FileRouteTypes {
     | '/api/public/webhooks/app-store'
     | '/api/public/webhooks/kws'
     | '/api/v1/adult-athlete/goals'
+    | '/api/v1/adult-athlete/invite-code'
     | '/api/v1/adult-athlete/onboarding'
     | '/api/v1/analytics/events'
     | '/api/v1/athlete/me'
@@ -4232,6 +4255,7 @@ export interface FileRouteTypes {
     | '/api/v1/coach/athletes/$id/briefing'
     | '/api/v1/coach/athletes/$id/practice-target'
     | '/api/v1/coach/athletes/$id/rate'
+    | '/api/v1/coach/athletes/$id/starting-levels'
     | '/api/v1/coach/competitions/$id/roster'
     | '/api/v1/coach/invoices/$id/status'
     | '/api/v1/coach/moves/$id/archive'
@@ -4415,6 +4439,7 @@ export interface FileRouteTypes {
     | '/api/public/webhooks/app-store'
     | '/api/public/webhooks/kws'
     | '/api/v1/adult-athlete/goals'
+    | '/api/v1/adult-athlete/invite-code'
     | '/api/v1/adult-athlete/onboarding'
     | '/api/v1/analytics/events'
     | '/api/v1/athlete/me'
@@ -4604,6 +4629,7 @@ export interface FileRouteTypes {
     | '/api/v1/coach/athletes/$id/briefing'
     | '/api/v1/coach/athletes/$id/practice-target'
     | '/api/v1/coach/athletes/$id/rate'
+    | '/api/v1/coach/athletes/$id/starting-levels'
     | '/api/v1/coach/competitions/$id/roster'
     | '/api/v1/coach/invoices/$id/status'
     | '/api/v1/coach/moves/$id/archive'
@@ -4708,6 +4734,7 @@ export interface RootRouteChildren {
   ApiPublicWebhooksAppStoreRoute: typeof ApiPublicWebhooksAppStoreRoute
   ApiPublicWebhooksKwsRoute: typeof ApiPublicWebhooksKwsRoute
   ApiV1AdultAthleteGoalsRoute: typeof ApiV1AdultAthleteGoalsRoute
+  ApiV1AdultAthleteInviteCodeRoute: typeof ApiV1AdultAthleteInviteCodeRoute
   ApiV1AdultAthleteOnboardingRoute: typeof ApiV1AdultAthleteOnboardingRoute
   ApiV1AnalyticsEventsRoute: typeof ApiV1AnalyticsEventsRoute
   ApiV1AthleteMeRoute: typeof ApiV1AthleteMeRoute
@@ -4885,6 +4912,7 @@ export interface RootRouteChildren {
   ApiV1CoachAthletesIdBriefingRoute: typeof ApiV1CoachAthletesIdBriefingRoute
   ApiV1CoachAthletesIdPracticeTargetRoute: typeof ApiV1CoachAthletesIdPracticeTargetRoute
   ApiV1CoachAthletesIdRateRoute: typeof ApiV1CoachAthletesIdRateRoute
+  ApiV1CoachAthletesIdStartingLevelsRoute: typeof ApiV1CoachAthletesIdStartingLevelsRoute
   ApiV1CoachCompetitionsIdRosterRoute: typeof ApiV1CoachCompetitionsIdRosterRoute
   ApiV1CoachInvoicesIdStatusRoute: typeof ApiV1CoachInvoicesIdStatusRoute
   ApiV1CoachMovesIdArchiveRoute: typeof ApiV1CoachMovesIdArchiveRoute
@@ -5932,6 +5960,13 @@ declare module '@tanstack/react-router' {
       path: '/api/v1/adult-athlete/goals'
       fullPath: '/api/v1/adult-athlete/goals'
       preLoaderRoute: typeof ApiV1AdultAthleteGoalsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/v1/adult-athlete/invite-code': {
+      id: '/api/v1/adult-athlete/invite-code'
+      path: '/api/v1/adult-athlete/invite-code'
+      fullPath: '/api/v1/adult-athlete/invite-code'
+      preLoaderRoute: typeof ApiV1AdultAthleteInviteCodeRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/v1/adult-athlete/onboarding': {
@@ -7215,6 +7250,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiV1CoachAthletesIdRateRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/v1/coach/athletes/$id/starting-levels': {
+      id: '/api/v1/coach/athletes/$id/starting-levels'
+      path: '/api/v1/coach/athletes/$id/starting-levels'
+      fullPath: '/api/v1/coach/athletes/$id/starting-levels'
+      preLoaderRoute: typeof ApiV1CoachAthletesIdStartingLevelsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/v1/coach/competitions/$id/roster': {
       id: '/api/v1/coach/competitions/$id/roster'
       path: '/api/v1/coach/competitions/$id/roster'
@@ -7882,6 +7924,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiPublicWebhooksAppStoreRoute: ApiPublicWebhooksAppStoreRoute,
   ApiPublicWebhooksKwsRoute: ApiPublicWebhooksKwsRoute,
   ApiV1AdultAthleteGoalsRoute: ApiV1AdultAthleteGoalsRoute,
+  ApiV1AdultAthleteInviteCodeRoute: ApiV1AdultAthleteInviteCodeRoute,
   ApiV1AdultAthleteOnboardingRoute: ApiV1AdultAthleteOnboardingRoute,
   ApiV1AnalyticsEventsRoute: ApiV1AnalyticsEventsRoute,
   ApiV1AthleteMeRoute: ApiV1AthleteMeRoute,
@@ -8065,6 +8108,8 @@ const rootRouteChildren: RootRouteChildren = {
   ApiV1CoachAthletesIdPracticeTargetRoute:
     ApiV1CoachAthletesIdPracticeTargetRoute,
   ApiV1CoachAthletesIdRateRoute: ApiV1CoachAthletesIdRateRoute,
+  ApiV1CoachAthletesIdStartingLevelsRoute:
+    ApiV1CoachAthletesIdStartingLevelsRoute,
   ApiV1CoachCompetitionsIdRosterRoute: ApiV1CoachCompetitionsIdRosterRoute,
   ApiV1CoachInvoicesIdStatusRoute: ApiV1CoachInvoicesIdStatusRoute,
   ApiV1CoachMovesIdArchiveRoute: ApiV1CoachMovesIdArchiveRoute,
