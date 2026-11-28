@@ -88,7 +88,11 @@ coach,figure skating,tennis,golf,training plan,lesson,drills,athlete,parent,skat
 > • Works offline: sessions, notes, and messages sync when you're back online.
 > • Live Activities for the practice timer and for competitions you follow, plus a Home Screen widget.
 >
-> Coach and Team plans are managed on our website. Existing subscriptions unlock in the app.
+> PLANS
+> Gradus is free to download. Coach and Coach Pro (coaches) and Team (parents) are optional auto-renewable subscriptions, monthly or yearly, at the price shown in the app. Payment is charged to your Apple Account when you confirm. Plans renew automatically unless cancelled at least 24 hours before the period ends; manage or cancel in your Apple Account settings. A plan bought on our website also works in the app.
+>
+> Terms: https://www.gradussports.com/terms
+> Privacy: https://www.gradussports.com/privacy
 >
 > Practice made perfect.
 
@@ -112,7 +116,7 @@ For each type below, answer: **collected — yes; linked to the user's identity 
 | User Content → Photos or Videos                                                 | Coach schedule-import photos (resource images are public web links, not uploads, since 2026-09-26)                    |
 | User Content → Other User Content                                               | Messages, plans, notes, goals, Ask Gradus questions                                                                   |
 | Health & Fitness → Fitness                                                      | Practice session duration and the post-session flow check-in                                                          |
-| Purchases → Purchase History                                                    | Subscription status (bought on the website, shown in the app)                                                         |
+| Purchases → Purchase History                                                    | Subscription status (bought in the app or on the website)                                                             |
 | Other Data → Other Data Types                                                   | Athlete date of birth                                                                                                 |
 | Diagnostics → Crash Data                                                        | MetricKit crash reports → `POST /api/v1/errors`                                                                       |
 | Diagnostics → Performance Data                                                  | MetricKit hang reports                                                                                                |
@@ -123,7 +127,7 @@ Not collected: phone number, physical address, location, contacts, browsing/sear
 
 **Product interaction (built in A1/A2):** answer _Usage Data → Product Interaction_ as linked to the user (adults; minor athletes' events are stored without a user id), not used for tracking, purpose **Analytics**. The iOS privacy manifest declares `NSPrivacyCollectedDataTypeProductInteraction` with `NSPrivacyCollectedDataTypePurposeAnalytics` (gradus-ios A2). First-party analytics isn't tracking under App Tracking Transparency, so there's no ATT prompt. There is no in-app switch (decision #46): consent is part of accepting the Terms and Privacy Policy at sign-up, the policy's §2.4 names the withdrawal route (email support@gradussports.com), and a request is honored by hand from the admin user page (Guideline 5.1.1(ii): consent plus an accessible way to withdraw it). The published policy's §2.4 covers usage data; the consent and withdrawal sentences added 2026-10-04 must be live on gradussports.com before the collecting build ships.
 
-Judgment calls, conservative on purpose (over-declaring is safe, under-declaring gets apps pulled): _Fitness_ for practice logs, _Device ID_ for push tokens, _Purchase History_ for subscription status the app only reads.
+Judgment calls, conservative on purpose (over-declaring is safe, under-declaring gets apps pulled): _Fitness_ for practice logs, _Device ID_ for push tokens, _Purchase History_ for subscription status.
 
 ---
 
@@ -174,7 +178,7 @@ All three must be tested on the TestFlight build against production before submi
 
 **Notes** (paste; update if anything changes in QA):
 
-> 1. Gradus is a coaching service for coaches, parents, and athletes. Coach and Team subscriptions are purchased on our website; the app unlocks subscriptions bought there and has no purchase flow. The app is offered on the United States storefront only, where the Guidelines allow a link to our website to buy or manage a plan.
+> 1. Gradus is a coaching service for coaches, parents, and athletes. Coaches can subscribe to Coach or Coach Pro, and parents to Team, as auto-renewable In-App Purchases. To see them: sign in as the demo coach without a plan → Settings → Plan; sign in as the demo parent without a plan → Settings → Team plan. Restore Purchases and Redeem a code are on the same screens. Plans bought on our website also work in the app (Guideline 3.1.3(b)); a person who already pays there can open our site to manage that plan, and the app has no link to buy outside In-App Purchase. Athletes, including minors, are never shown a purchase. Club plans are sold to organizations and are not offered in the app (3.1.3(c)).
 > 2. Coaches can create invoices for in-person lessons they teach; this is a real-world service consumed outside the app (Guideline 3.1.3(e)). No payment is processed in the app.
 > 3. Sign in with Apple is offered alongside email sign-in.
 > 4. User-generated content: every conversation offers Report and Block (message long-press → Report this message; conversation menu → Block). Blocked users are hidden immediately (Guideline 1.2).
@@ -184,7 +188,16 @@ All three must be tested on the TestFlight build against production before submi
 > 7. Demo accounts: coach, parent, and athlete are provided above. The Live Board works with any public competition code; [add a live or demo board code at submission].
 > 8. Live Activities are used for the practice timer and for competitions the user follows.
 
-Note 1 deliberately doesn't call Gradus a multiplatform service. Guideline 3.1.3(b) (Multiplatform Services) allows unlocking web-bought subscriptions only when they are also sold as in-app purchases, and Gradus sells none. The note relies on the US-storefront exception instead, so availability must stay US-only (§2). Check the current wording of that exception in the App Review Guidelines before pasting, and add its guideline number then.
+*(2026-11-25, #70)* Until the version that sells in the app is submitted, the live listing keeps its last two lines ("Coach and Team plans are managed on our website. Existing subscriptions unlock in the app.") and note 1 as it was:
+
+> 1. Gradus is a coaching service for coaches, parents, and athletes. Coach and Team subscriptions are purchased on our website; the app unlocks subscriptions bought there and has no purchase flow. The app is offered on the United States storefront only, where the Guidelines allow a link to our website to buy or manage a plan.
+
+Paste the new description and note 1 only with the version that sells in the app. **Demo accounts for that review:** a coach and a parent with **no** plan, as well as the coach with full access (§7 table); otherwise the reviewer cannot reach the paywall. The coach must also **not** be founding (a founding coach is offered Coach Pro only, and until 2026-12-01 the server re-stamps every unpaid onboarded coach as founding), and the parent must be the primary parent of an athlete. The demo tool gains both accounts in IAP3.
+
+| Role | Username | Notes |
+| --- | --- | --- |
+| Coach, no plan | *created by the demo tool (IAP3)* | Reaches the coach paywall |
+| Parent, no plan | *created by the demo tool (IAP3)* | Reaches the Team paywall |
 
 ---
 
@@ -207,3 +220,26 @@ Note 1 deliberately doesn't call Gradus a multiplatform service. Guideline 3.1.3
 5. **Library rights:** apply migration `20260924120000_resources_rights` and mark each curated document in Admin → Content → Library rights; unmarked rows stay off the iOS library.
 6. **Names in dummy data:** *Resolved 2026-10-04:* every person in mock, demo and test data is invented (web #181, gradus-ios #96). Mariah is not concerned about the hand-seeded "Gradus Demo Invitational" rows.
 7. **Scope before I16:** L1–L5 are merged. Still to build before I16: athlete-authored plans AP1–AP4 (§10.10) and the Apple Watch app W0–W6 (§10.11), both in the 1.0 submission.
+
+---
+
+## 10. In-App Purchase (2026-11-25, PRD decision #70)
+
+Every step here is Mariah's, in App Store Connect unless it says otherwise.
+
+| # | Step | Note |
+| --- | --- | --- |
+| 1 | Business → **Paid Apps Agreement**, banking, tax forms | Account Holder only. Nothing can be sold, and products do not load even in sandbox, until it is Active |
+| 2 | Enroll in the **Small Business Program** | 15% instead of 30%. Needs step 1. The new rate is not retroactive, so do it before the first sale |
+| 3 | Subscriptions → group **Gradus Coach**: Coach Pro monthly and yearly at level 1, Coach monthly and yearly at level 2 | Product ids exactly as in PRD §6.8 A. They can never be reused |
+| 4 | Subscriptions → group **Gradus Team**: monthly and yearly at level 1 | Same |
+| 5 | Each product: display name, description, price, **United States** availability, tax category, review screenshot (the in-app paywall), review notes | Family Sharing **off** (it cannot be turned off again once on) |
+| 6 | App → Subscriptions → **Billing Grace Period**: 16 days, all renewals, production and sandbox | The app shows the past-due banner during it |
+| 7 | Users and Access → Integrations → **In-App Purchase** key | `.p8`, Key ID, Issuer ID → Lovable secrets `APPLE_IAP_KEY_P8`, `APPLE_IAP_KEY_ID`, `APPLE_IAP_ISSUER_ID` |
+| 8 | App Information → **App Store Server Notifications**: Version 2, production and sandbox, `https://gradus.training/api/public/webhooks/app-store` | Same URL as `RESCIND_CONSENT`; confirm both fields are filled |
+| 9 | **Sandbox testers** | One coach, one parent |
+| 10 | Offer codes: a three-months-free Coach Pro code for founding coaches (new subscribers; one-time-use codes), and one per "months free" promo still in use | The offer and sandbox codes can be set up at any time; real codes need an approved product and the app on the store. Lifetime percent-off promos have no Apple equivalent and stay on the web |
+| 11 | Lovable: apply the migration, publish, then set `APPLE_IAP_ENABLED=true` | Turn it on before submitting, so the reviewer sees the paywall. Turning it off hides every offer at the next launch and takes nothing from people who already pay through Apple (PRD §6.8 B 1) |
+| 12 | New version: attach all six subscriptions to it, new description and note 1, submit | The first subscriptions must be submitted with a new app version |
+
+The listing gains Apple's "In-App Purchases" label by itself. App Privacy does not change (Purchase History is already declared) and neither does the age rating.

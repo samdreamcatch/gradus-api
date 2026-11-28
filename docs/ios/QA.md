@@ -151,7 +151,7 @@ Any role, any plan with moves. On the device, download one Premium American Engl
 - [ ] Live Board: open a live competition by code; follow a skater; attendance is recorded (recap prompt next day); **Live Activity** for a followed skater starts from a push without the app open, updates on scores, ends with the event.
 - [ ] Home Screen widget shows the followed skater's lane; tapping opens the board.
 - [ ] Competition results linking, post-event card ("No one competed" confirmed), generate a plan from results.
-- [ ] Billing: plan status banners; "Manage your plan" opens Safari; athlete rates, draft invoice from lessons, create, mark paid, share, delete unpaid (confirmed).
+- [ ] Billing: plan status banners; "Manage your plan" opens Safari (web plans; purchases are §7b); athlete rates, draft invoice from lessons, create, mark paid, share, delete unpaid (confirmed).
 - [ ] Settings: profile, appearance (light/dark/system), account & security (change password, change email, **delete account** — the impact preview lists everything, typed confirmation, and for a Sign in with Apple account the Apple credential is revoked: Settings → Apple ID → Sign in with Apple no longer lists Gradus), device (push toggle reflects the permission state), legal (opens Safari, licenses screen), feedback, sign out, connections hub, pending changes.
 
 ## 7a. Invoice currency (PRD decision #69)
@@ -168,6 +168,29 @@ Needs migration `20261121120000_invoice_currency.sql` applied. The server and th
 - [ ] **App, Settings (gradus-ios: in progress):** Settings → Coaching shows "Invoice currency" under Connections with the value "US dollar · $"; it opens a list of the five currencies with the caption "Amounts aren't converted."; choosing one saves. The row is hidden only while the app has never been given a currency (a server without the migration); one `GET /me` without `invoiceCurrency` after that (its read failed) hides nothing and leaves every amount in the currency already chosen. Offline or on a failed save the earlier choice comes back.
 - [ ] **App, amounts (gradus-ios: in progress):** after choosing pounds, without relaunching: the rate, a lesson's price, To bill, the Bill sheet's lines and total, and a new invoice all read "£"; the three amount fields show the symbol inside the field; the price field's helper reads "Leave it empty to bill each athlete their normal rate."; the shared invoice text matches the web's character for character for an invoice of ordinary private lessons (on a group lesson's line and a billed cancellation's the app adds its #68 note after the amount, which the web's text does not have).
 - [ ] **App, VoiceOver (gradus-ios: in progress):** the Settings row reads its name and the chosen currency, each choice says whether it is selected, and the symbol inside an amount field is not read as a separate element.
+
+## 7b. In-App Purchase (PRD decision #70, §6.8)
+
+Needs the IAP migration applied, `APPLE_IAP_ENABLED=true`, and the six products in App Store Connect. Use a **Sandbox Apple Account** on a device (a month lasts minutes) for renewals, failed payments and refunds. On TestFlight every subscription renews **daily**, up to six times, whatever its length.
+
+- [ ] **Switch off:** with `APPLE_IAP_ENABLED` off, someone with no Apple plan sees PRD §6.8 E: no price, no buy button, "Manage your plan" and "Upgrade to Coach Pro" open Safari on the US storefront only. Someone **with** an Apple plan keeps access, Restore and Manage, sees no web link, and a purchase made just before the switch went off still lands.
+- [ ] **Coach buys:** Settings → Plan → Coach Pro monthly. Apple's sheet shows the price the paywall showed; after it, the plan reads Coach Pro and the roster cap is 50 without relaunching. The web (Settings) says it is billed through Apple and has no Stripe portal button.
+- [ ] **New coach:** sign up after the Founding cutoff; the paywall appears once after onboarding and Continue leaves without buying.
+- [ ] **Founding coach:** the free Coach plan is claimed for free; the paywall offers Coach Pro only. An offer code redeemed in Apple's sheet starts the trial and the plan reads "Trial until …". Unlike the web trial, it renews into paid Coach Pro unless the coach cancels: check the paywall and Apple's sheet say so.
+- [ ] **Upgrade, downgrade:** Coach → Coach Pro is immediate; Coach Pro → Coach, and monthly ↔ yearly, change at the next renewal and say so.
+- [ ] **Cancel and expire:** cancel in the manage sheet; access stays until the end date; after it, the plan is off, the roster cap is 5 again, and the paywall returns (a founding coach is back on the free Coach plan).
+- [ ] **Failed payment:** (sandbox: turn off "Allow Purchases & Renewals") grace shows the past-due banner and keeps access; after grace access ends; paying again restores it.
+- [ ] **Refund:** Request a refund (beside Manage); in sandbox it is approved and access ends. A refund of an earlier period changes nothing.
+- [ ] **Ask to Buy / pending:** a one-time "Waiting for approval" message, nothing unlocks, and the paywall works normally afterwards; approval unlocks it with the app closed (sandbox approval needs a recent iOS).
+- [ ] **Restore** on a second device, same Gradus account: access is already there; Restore says so. From a *different* Gradus account on the same Apple Account: refused, with "belongs to another Gradus account", and nothing moves.
+- [ ] **No network at purchase:** buy, kill the network before the server answers, relaunch online: the plan appears once and is charged once.
+- [ ] **No double billing:** a coach paying on the web sees no buy button, and why; a coach paying through Apple is refused by the web paywall and told why. Same for Team.
+- [ ] **Two Gradus accounts, one Apple Account:** signed in as the second coach, the paywall says the Apple Account already pays for another Gradus account and offers no Buy.
+- [ ] **Founding coach on Apple Coach Pro:** "Switch to free Coach" opens Apple's sheet, does not say Pro ends now, and the free plan returns at the period end.
+- [ ] **Club:** an Apple-billed coach joins a club: covered at once, a renewal afterwards does not undo it, asked to cancel, reminder stays until auto-renew is off and then disappears.
+- [ ] **Delete account** with an Apple plan: says billing continues through Apple, opens the manage sheet, and still deletes if chosen.
+- [ ] **Parent buys Team:** the co-parent invite works right away; an athlete, adult or minor, never sees a price or paywall anywhere, including from a deep link.
+- [ ] **Paywall contents:** plan, what is included, price per period (largest), renewal sentence, Terms, Privacy, Restore; all read by VoiceOver in that order; largest Dynamic Type; light and dark; no web price and no web purchase link.
 
 ## 8. Cross-cutting
 
