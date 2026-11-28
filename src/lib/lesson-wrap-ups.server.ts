@@ -60,18 +60,38 @@ export type PendingWrapUp = {
 
 export type WrapUpAction = "edited" | "redeployed" | "dismissed" | "did_not_happen";
 
-/** The client's local "now", since slots are wall-clock times in the coach's day. */
+/**
+ * The client's local "now", since slots are wall-clock times in the coach's
+ * day. `currentMinute` goes to 1440 so a client at the stroke of midnight can
+ * ask for the lessons that ended at 24:00 (Android E5); a client that sends
+ * 0–1439 gets those with the next day's request instead.
+ */
 export const pendingWrapUpsInput = z.object({
   lessonDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
   dayOfWeek: z.coerce.number().int().min(0).max(6),
-  currentMinute: z.coerce.number().int().min(0).max(1439),
+  currentMinute: z.coerce.number().int().min(0).max(1440),
 });
+
+/** The last minute of a day: a slot's `end_minute` may be 1440 (a lesson ending at midnight). */
+export const END_OF_DAY_MINUTE = 1440;
+
+/** The calendar day before `lessonDate` (YYYY-MM-DD), with its day of week. */
+export function previousLessonDay(
+  lessonDate: string,
+  dayOfWeek: number,
+): { lessonDate: string; dayOfWeek: number } {
+  const d = new Date(`${lessonDate}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() - 1);
+  return { lessonDate: d.toISOString().slice(0, 10), dayOfWeek: (dayOfWeek + 6) % 7 };
+}
 
 /**
  * `getPendingLessonWrapUps`: today's ended lessons not yet wrapped up, latest
  * first. "Today's lessons" is the same day view "up next" reads: a slot off its
  * biweekly / monthly week or canceled for today is not pending, and a
- * rescheduled one ends at its new time.
+ * rescheduled one ends at its new time. A lesson that ended at midnight
+ * (`end_minute` 1440) is never reachable with a `currentMinute` of 0–1439 on
+ * its own day, so yesterday's midnight lessons are pending today (E5).
  */
 export async function getPendingLessonWrapUps(
   ctx: WrapUpContext,
@@ -82,20 +102,36 @@ export async function getPendingLessonWrapUps(
   if (!coachId) return [];
 
   // Today's lessons as they actually happen (recurrence and overrides resolved)
-  // that have already ended, by their effective end time.
-  const ended = (await getCoachLessonsOn(supabase, coachId, data)).filter(
-    (l) => l.endMinute <= data.currentMinute,
-  );
+  // that have already ended, by their effective end time, and yesterday's
+  // that ended at 24:00. `endOrdinal` orders both days on one line.
+  const yesterday = previousLessonDay(data.lessonDate, data.dayOfWeek);
+  const [todayLessons, yesterdayLessons] = await Promise.all([
+    getCoachLessonsOn(supabase, coachId, data),
+    getCoachLessonsOn(supabase, coachId, yesterday),
+  ]);
+  const ended = [
+    ...yesterdayLessons
+      .filter((l) => l.endMinute >= END_OF_DAY_MINUTE)
+      .map((l) => ({ ...l, lessonDate: yesterday.lessonDate, endOrdinal: l.endMinute })),
+    ...todayLessons
+      .filter((l) => l.endMinute <= data.currentMinute)
+      .map((l) => ({
+        ...l,
+        lessonDate: data.lessonDate,
+        endOrdinal: END_OF_DAY_MINUTE + l.endMinute,
+      })),
+  ];
   if (ended.length === 0) return [];
 
   const athleteIds = Array.from(new Set(ended.map((l) => l.athleteId)));
+  const dates = Array.from(new Set(ended.map((l) => l.lessonDate)));
 
   const [handledRes, planRows, athletesRes] = await Promise.all([
     supabase
       .from("lesson_wrap_ups")
-      .select("athlete_id")
+      .select("athlete_id, lesson_date")
       .eq("coach_id", coachId)
-      .eq("lesson_date", data.lessonDate)
+      .in("lesson_date", dates)
       .in("athlete_id", athleteIds),
     // The same filter and order as `getAthleteActivePlans`, for every athlete
     // at once. Newest first (created_at, then id, both descending), so
@@ -127,7 +163,11 @@ export async function getPendingLessonWrapUps(
   if (handledRes.error) dbError(handledRes.error);
   if (athletesRes.error) dbError(athletesRes.error);
 
-  const handled = new Set((handledRes.data ?? []).map((r) => r.athlete_id as string));
+  const handled = new Set(
+    (handledRes.data ?? []).map(
+      (r) => `${r.athlete_id as string}|${(r.lesson_date as string | null) ?? data.lessonDate}`,
+    ),
+  );
   const activePlansByAthlete = new Map<string, WrapUpPlan[]>();
   for (const p of planRows) {
     const athleteId = p.athlete_id as string;
@@ -145,27 +185,32 @@ export async function getPendingLessonWrapUps(
   }
 
   // Keep only the latest-ending lesson per athlete that isn't handled yet.
-  const byAthlete = new Map<string, PendingWrapUp>();
-  for (const { athleteId, endMinute, groupId } of ended) {
-    if (handled.has(athleteId)) continue;
+  const byAthlete = new Map<string, { row: PendingWrapUp; endOrdinal: number }>();
+  for (const { athleteId, endMinute, groupId, lessonDate, endOrdinal } of ended) {
+    if (handled.has(`${athleteId}|${lessonDate}`)) continue;
     const a = athleteById.get(athleteId);
     if (!a) continue;
     const existing = byAthlete.get(athleteId);
-    if (!existing || endMinute > existing.lessonEndMinute) {
+    if (!existing || endOrdinal > existing.endOrdinal) {
       const activePlans = activePlansByAthlete.get(athleteId) ?? [];
       byAthlete.set(athleteId, {
-        athleteId,
-        athleteName: `${a.first_name} ${a.last_name}`.trim(),
-        lessonDate: data.lessonDate,
-        lessonEndMinute: endMinute,
-        activePlanId: activePlans[0]?.id ?? null,
-        activePlans,
-        ...(groupId ? { groupId } : {}),
+        endOrdinal,
+        row: {
+          athleteId,
+          athleteName: `${a.first_name} ${a.last_name}`.trim(),
+          lessonDate,
+          lessonEndMinute: endMinute,
+          activePlanId: activePlans[0]?.id ?? null,
+          activePlans,
+          ...(groupId ? { groupId } : {}),
+        },
       });
     }
   }
 
-  return Array.from(byAthlete.values()).sort((a, b) => b.lessonEndMinute - a.lessonEndMinute);
+  return Array.from(byAthlete.values())
+    .sort((a, b) => b.endOrdinal - a.endOrdinal)
+    .map((e) => e.row);
 }
 
 export const recordWrapUpInput = z.object({

@@ -8107,7 +8107,7 @@
                 "null"
               ],
               "minimum": 0,
-              "maximum": 1439
+              "maximum": 1440
             },
             "required": false,
             "name": "currentMinute",
@@ -22230,7 +22230,7 @@
                           ]
                         },
                         "rateCents": {
-                          "type": "number"
+                          "type": "integer"
                         }
                       },
                       "required": [
@@ -22259,7 +22259,7 @@
                             "type": "string"
                           },
                           "totalCents": {
-                            "type": "number"
+                            "type": "integer"
                           },
                           "status": {
                             "type": "string",
@@ -22272,7 +22272,7 @@
                             "type": "string"
                           },
                           "lineCount": {
-                            "type": "number"
+                            "type": "integer"
                           },
                           "currency": {
                             "type": "string"
@@ -22376,7 +22376,7 @@
                             "type": "string"
                           },
                           "totalCents": {
-                            "type": "number"
+                            "type": "integer"
                           },
                           "status": {
                             "type": "string",
@@ -22389,7 +22389,7 @@
                             "type": "string"
                           },
                           "lineCount": {
-                            "type": "number"
+                            "type": "integer"
                           },
                           "currency": {
                             "type": "string"
@@ -22542,10 +22542,10 @@
                       "type": "string"
                     },
                     "totalCents": {
-                      "type": "number"
+                      "type": "integer"
                     },
                     "lineCount": {
-                      "type": "number"
+                      "type": "integer"
                     },
                     "currency": {
                       "type": "string"
@@ -22642,7 +22642,7 @@
                           ]
                         },
                         "rateCents": {
-                          "type": "number"
+                          "type": "integer"
                         }
                       },
                       "required": [
@@ -22674,13 +22674,13 @@
                             "type": "string"
                           },
                           "startMinute": {
-                            "type": "number"
+                            "type": "integer"
                           },
                           "endMinute": {
-                            "type": "number"
+                            "type": "integer"
                           },
                           "amountCents": {
-                            "type": "number"
+                            "type": "integer"
                           },
                           "state": {
                             "type": "string",
@@ -22782,7 +22782,7 @@
                       "type": "string"
                     },
                     "totalCents": {
-                      "type": "number"
+                      "type": "integer"
                     },
                     "status": {
                       "type": "string",
@@ -22795,7 +22795,7 @@
                       "type": "string"
                     },
                     "lineCount": {
-                      "type": "number"
+                      "type": "integer"
                     },
                     "currency": {
                       "type": "string"
@@ -22809,7 +22809,7 @@
                             "type": "string"
                           },
                           "amountCents": {
-                            "type": "number"
+                            "type": "integer"
                           },
                           "group": {
                             "type": "boolean"
@@ -23226,7 +23226,7 @@
                   "type": "object",
                   "properties": {
                     "linked": {
-                      "type": "number"
+                      "type": "integer"
                     }
                   },
                   "required": [
@@ -23612,7 +23612,7 @@
                       "type": "string"
                     },
                     "moveCount": {
-                      "type": "number"
+                      "type": "integer"
                     }
                   },
                   "required": [

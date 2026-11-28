@@ -779,7 +779,96 @@ export async function setParentAthleteCoachSports(
       .in("sport", toRemove);
   }
 
+  // The goals of every changed sport follow the primary coach (Android K8):
+  // a goal left stamped with a coach who no longer covers the sport would be
+  // deleted with that coach's unlink, although another coach is primary now.
+  await restampGoalsForSports(admin, athleteId, [...toAdd, ...toRemove], {
+    coachId,
+    added: toAdd,
+    removed: toRemove,
+  });
+
   return { ok: true };
+}
+
+/**
+ * Re-resolve the primary coach of each sport and stamp the athlete's goals
+ * for it with that coach (or no coach): the next coach still covering the
+ * sport becomes primary when the old one dropped it; a coach who newly covers
+ * a sport with no primary becomes its primary.
+ */
+export async function restampGoalsForSports(
+  admin: Admin,
+  athleteId: string,
+  sports: string[],
+  change: { coachId: string; added: string[]; removed: string[] },
+): Promise<void> {
+  const changed = Array.from(new Set(sports));
+  if (changed.length === 0) return;
+  const added = new Set(change.added);
+  const removed = new Set(change.removed);
+  const [primaries, scopes] = await Promise.all([
+    admin
+      .from("athlete_primary_coaches")
+      .select("sport, coach_id")
+      .eq("athlete_id", athleteId)
+      .in("sport", changed),
+    admin
+      .from("coach_athlete_sports")
+      .select("sport, coach_id, created_at")
+      .eq("athlete_id", athleteId)
+      .in("sport", changed)
+      .order("created_at", { ascending: true }),
+  ]);
+  if (primaries.error) dbError(primaries.error);
+  if (scopes.error) dbError(scopes.error);
+  const primaryBySport = new Map(
+    ((primaries.data ?? []) as { sport: string; coach_id: string }[]).map((p) => [
+      p.sport,
+      p.coach_id,
+    ]),
+  );
+  for (const sport of changed) {
+    let coachId = primaryBySport.get(sport) ?? null;
+    if (coachId === change.coachId && removed.has(sport)) coachId = null;
+    if (!coachId) {
+      // The longest-standing coach still covering the sport takes over; the
+      // coach who just dropped it never does, and one who just took it on may.
+      const covering = ((scopes.data ?? []) as { sport: string; coach_id: string }[]).filter(
+        (r) =>
+          r.sport === sport &&
+          !!r.coach_id &&
+          !(r.coach_id === change.coachId && removed.has(sport)),
+      );
+      if (added.has(sport) && !covering.some((r) => r.coach_id === change.coachId)) {
+        covering.push({ sport, coach_id: change.coachId });
+      }
+      const next = covering[0];
+      if (next) {
+        const up = await admin
+          .from("athlete_primary_coaches")
+          .upsert(
+            { athlete_id: athleteId, sport, coach_id: next.coach_id },
+            { onConflict: "athlete_id,sport", ignoreDuplicates: true },
+          );
+        if (up.error) dbError(up.error);
+        const resolved = await admin
+          .from("athlete_primary_coaches")
+          .select("coach_id")
+          .eq("athlete_id", athleteId)
+          .eq("sport", sport)
+          .maybeSingle();
+        if (resolved.error) dbError(resolved.error);
+        coachId = (resolved.data as { coach_id: string } | null)?.coach_id ?? next.coach_id;
+      }
+    }
+    const stamped = await admin
+      .from("athlete_goals")
+      .update({ coach_id: coachId })
+      .eq("athlete_id", athleteId)
+      .eq("sport", sport);
+    if (stamped.error) dbError(stamped.error);
+  }
 }
 
 /** `unlinkAthleteFromCoach`: drop a coach and their coach-scoped data so a relink starts fresh. */

@@ -69,12 +69,12 @@ export const athleteCompetitionLinkSchema = z.object({
   existingPlan: existingPlanRefSchema.nullable(),
 }) satisfies z.ZodType<AthleteCompetitionLinkDTO>;
 
-export const linkAthleteToSkaterResultSchema = z.object({ linked: z.number() });
+export const linkAthleteToSkaterResultSchema = z.object({ linked: z.number().int() });
 
 export const generatedPlanResultSchema = z.object({
   planId: z.string(),
   title: z.string(),
-  moveCount: z.number(),
+  moveCount: z.number().int(),
 }) satisfies z.ZodType<GeneratedPlanResultDTO>;
 
 export const coachPostEventAthleteSchema = z.object({
