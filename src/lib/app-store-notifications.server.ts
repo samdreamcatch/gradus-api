@@ -18,13 +18,15 @@
  * Un-pausing is an admin action; Apple sends no "consent restored" event, and
  * claims and invite resends refuse a paused athlete.
  *
- * Other notification types (this app sells nothing in-app) are verified,
+ * Notifications about a subscription (PRD decision #70) go to
+ * `app-store-subscriptions.server.ts`. Other types are verified,
  * acknowledged and ignored. Everything Apple signs goes through
  * `verifyAppleJws`; nothing unverified is ever read.
  */
 import { z } from "zod";
 import type { supabaseAdmin } from "@/integrations/supabase/client.server";
 import type { Json } from "@/integrations/supabase/types";
+import type { DisplacedWeb } from "./app-store-state";
 import { ApiError } from "./api/errors";
 import { inBackground } from "./background";
 import { dbError } from "./db-error";
@@ -62,6 +64,15 @@ export interface AppStoreDeps {
   roots?: VerifyAppleJwsOptions["roots"];
   /** Sends the pushes; replaced in tests. */
   notify?: typeof notifyUsers;
+  /** App Store Server API calls; replaced in tests. */
+  fetch?: (url: string, init: RequestInit) => Promise<Response>;
+  /** The web plan as Stripe has it now; replaced in tests. */
+  readWebPlan?: (
+    admin: Admin,
+    userId: string,
+    role: "coach" | "parent",
+    profile: { stripe_subscription_id: string | null; subscription_environment: string | null },
+  ) => Promise<DisplacedWeb | null>;
 }
 
 const notificationSchema = z.object({
@@ -71,7 +82,12 @@ const notificationSchema = z.object({
   version: z.string().optional(),
   signedDate: z.number().optional(),
   data: z
-    .object({ bundleId: z.string().optional(), environment: z.string().optional() })
+    .object({
+      bundleId: z.string().optional(),
+      environment: z.string().optional(),
+      signedTransactionInfo: z.string().optional(),
+      signedRenewalInfo: z.string().optional(),
+    })
     .optional(),
   appData: z
     .object({
@@ -391,7 +407,32 @@ export async function handleAppStoreNotification(
     return json({ ok: true, ignored: true }, 200);
   }
   if (notification.notificationType !== "RESCIND_CONSENT") {
-    return json({ ok: true, ignored: true }, 200);
+    const { signedTransactionInfo, signedRenewalInfo } = notification.data ?? {};
+    if (!signedTransactionInfo && !signedRenewalInfo) {
+      return json({ ok: true, ignored: true }, 200);
+    }
+    const { applySubscriptionNotification } = await import("./app-store-webhook.server");
+    try {
+      const recorded = await applySubscriptionNotification(
+        admin,
+        {
+          type: notification.notificationType,
+          subtype: notification.subtype ?? null,
+          uuid: notification.notificationUUID,
+          environment: notification.data?.environment ?? null,
+          signedTransactionInfo: signedTransactionInfo ?? null,
+          signedRenewalInfo: signedRenewalInfo ?? null,
+        },
+        deps,
+      );
+      return json(recorded ? { ok: true } : { ok: true, ignored: true }, 200);
+    } catch (err) {
+      if (err instanceof AppleSignedDataError) {
+        console.error("[app-store] subscription data refused", err.reason);
+        return json({ error: "invalid_signature" }, 401);
+      }
+      throw err;
+    }
   }
 
   const appData = notification.appData;

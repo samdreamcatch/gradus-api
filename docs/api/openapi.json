@@ -74,6 +74,9 @@
                     },
                     "messageCheck": {
                       "type": "boolean"
+                    },
+                    "appStorePurchases": {
+                      "type": "boolean"
                     }
                   },
                   "required": [
@@ -18764,6 +18767,47 @@
                     },
                     "manageUrl": {
                       "type": "string"
+                    },
+                    "appStore": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "properties": {
+                        "productId": {
+                          "type": "string"
+                        },
+                        "status": {
+                          "type": "string"
+                        },
+                        "accessEndsAt": {
+                          "type": "string"
+                        },
+                        "autoRenew": {
+                          "type": "boolean"
+                        },
+                        "nextProductId": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "sandbox": {
+                          "type": "boolean"
+                        },
+                        "inForce": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "productId",
+                        "status",
+                        "accessEndsAt",
+                        "autoRenew",
+                        "nextProductId",
+                        "sandbox",
+                        "inForce"
+                      ]
                     }
                   },
                   "required": [
@@ -18771,7 +18815,8 @@
                     "status",
                     "currentPeriodEnd",
                     "hasBillingAccount",
-                    "manageUrl"
+                    "manageUrl",
+                    "appStore"
                   ]
                 }
               }
@@ -19601,6 +19646,47 @@
                     },
                     "manageUrl": {
                       "type": "string"
+                    },
+                    "appStore": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "properties": {
+                        "productId": {
+                          "type": "string"
+                        },
+                        "status": {
+                          "type": "string"
+                        },
+                        "accessEndsAt": {
+                          "type": "string"
+                        },
+                        "autoRenew": {
+                          "type": "boolean"
+                        },
+                        "nextProductId": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "sandbox": {
+                          "type": "boolean"
+                        },
+                        "inForce": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "productId",
+                        "status",
+                        "accessEndsAt",
+                        "autoRenew",
+                        "nextProductId",
+                        "sandbox",
+                        "inForce"
+                      ]
                     }
                   },
                   "required": [
@@ -19621,7 +19707,8 @@
                     "organizationName",
                     "promoLabel",
                     "promoPercentOff",
-                    "manageUrl"
+                    "manageUrl",
+                    "appStore"
                   ]
                 }
               }
@@ -25158,6 +25245,96 @@
                   "required": [
                     "ok",
                     "bound"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/me/app-store/transactions": {
+      "post": {
+        "operationId": "recordAppStoreTransactions",
+        "summary": "Record the caller's App Store subscription transactions",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "signedTransactions": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 16384
+                    },
+                    "minItems": 1,
+                    "maxItems": 20
+                  }
+                },
+                "required": [
+                  "signedTransactions"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "results": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "transactionId": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "productId": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "outcome": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "transactionId",
+                          "productId",
+                          "outcome"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "results"
                   ]
                 }
               }

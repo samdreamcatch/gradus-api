@@ -2,6 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { defineApiRoute } from "@/lib/api/define-route";
 import { requireContext } from "@/lib/api/auth";
 import { parentTeamPlanResponseSchema } from "@/lib/api/family-goals-schema";
+import { appStorePlan } from "@/lib/app-store-subscriptions.server";
 import { getTeamPlanStatus } from "@/lib/team.server";
 
 /**
@@ -22,9 +23,12 @@ export const Route = createFileRoute("/api/v1/parent/team/")({
       summary: "The parent's Team plan status",
       output: parentTeamPlanResponseSchema,
       handler: async ({ ctx }) => {
-        const { userId, supabase } = requireContext(ctx);
-        const status = await getTeamPlanStatus({ userId, supabase });
-        return { ...status, manageUrl: MANAGE_URL };
+        const { userId, supabase, admin } = requireContext(ctx);
+        const [status, appStore] = await Promise.all([
+          getTeamPlanStatus({ userId, supabase }),
+          appStorePlan(admin, userId, "team"),
+        ]);
+        return { ...status, manageUrl: MANAGE_URL, appStore };
       },
     }),
   },

@@ -6,6 +6,7 @@
  */
 import { z } from "zod";
 import type { CoachBillingDTO } from "@/lib/coach-billing.server";
+import { appStorePlanSchema } from "./app-store-purchases-schema";
 import { coachEffectiveTierSchema, coachEntitlementSchema } from "./onboarding-schema";
 
 export const coachBillingSchema = z.object({
@@ -27,4 +28,5 @@ export const coachBillingSchema = z.object({
   promoLabel: z.string().nullable(),
   promoPercentOff: z.number(),
   manageUrl: z.string(),
+  appStore: appStorePlanSchema.nullable(),
 }) satisfies z.ZodType<CoachBillingDTO>;

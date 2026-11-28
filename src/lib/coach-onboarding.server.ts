@@ -21,6 +21,7 @@ import {
   type CoachProfileDTO,
 } from "./coach-profile-types";
 import { getSport } from "./coach-sports";
+import { appStorePlan } from "./app-store-subscriptions.server";
 import { effectiveCoachEntitlement } from "./club-access";
 
 type Client = SupabaseClient<Database>;
@@ -211,8 +212,16 @@ export async function getCoachProfile(ctx: CoachContext): Promise<CoachProfileRe
 
   // Legacy card-free trials: only hit Stripe when the coach is actually
   // trialing, so the common case stays a pure DB read.
+  // Apple bills an App Store plan (PRD #70): no card on file here to miss, and
+  // its failed payment is Apple's to confirm. Read only for the two states
+  // that ask, so the common case stays one query.
+  const askWhoBills = ["trialing", "past_due", "unpaid"].includes(
+    (profile.subscription_status as string | null) ?? "",
+  );
+  const applePlan = askWhoBills ? await appStorePlan(admin, ctx.userId, "coach") : null;
+
   let trialNeedsCard = false;
-  if (profile.subscription_status === "trialing" && profile.stripe_customer_id) {
+  if (profile.subscription_status === "trialing" && profile.stripe_customer_id && !applePlan?.inForce) {
     try {
       const { createStripeClient } = await import("@/lib/stripe.server");
       const env = (profile.subscription_environment as "sandbox" | "live") ?? "sandbox";
@@ -235,9 +244,18 @@ export async function getCoachProfile(ctx: CoachContext): Promise<CoachProfileRe
   // a test-mode subscription, or a comped coach must never warn.
   const owesMoney =
     effectiveEntitlement !== "promo_free" && effectiveEntitlement !== "club_covered";
-  let billingPastDue = false;
+  // Grace is in force; billing retry has ended access, and then the columns
+  // carry no tier (a Stripe `unpaid` keeps one).
+  const appleGrace = applePlan?.status === "grace" && applePlan.inForce;
+  const appleRetry =
+    applePlan?.status === "billing_retry" &&
+    profile.subscription_status === "unpaid" &&
+    !profile.subscription_tier;
+  let billingPastDue = owesMoney && (appleGrace || appleRetry);
   if (
     owesMoney &&
+    !applePlan?.inForce &&
+    !appleRetry &&
     (profile.subscription_status === "past_due" || profile.subscription_status === "unpaid") &&
     profile.stripe_subscription_id &&
     subscriptionEnvironment

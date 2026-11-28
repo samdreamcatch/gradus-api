@@ -25,6 +25,21 @@ const PRICE_TIER: Record<string, "coach" | "coach_pro"> = {
   coach_pro_yearly: "coach_pro",
 };
 
+/** A Stripe subscription in the profile's billing columns. */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export function coachPlanColumns(subscription: any) {
+  const item = subscription.items?.data?.[0];
+  const priceLookup = item?.price?.lookup_key ?? item?.price?.metadata?.lovable_external_id ?? null;
+  const periodEnd = item?.current_period_end ?? subscription.current_period_end ?? null;
+  const trialEnd = subscription.trial_end ?? null;
+  return {
+    subscription_status: subscription.status as string,
+    subscription_tier: priceLookup ? (PRICE_TIER[priceLookup] ?? null) : null,
+    trial_ends_at: trialEnd ? new Date(trialEnd * 1000).toISOString() : null,
+    current_period_end: periodEnd ? new Date(periodEnd * 1000).toISOString() : null,
+  };
+}
+
 function isActive(status: string | null | undefined): boolean {
   return status === "active" || status === "trialing" || status === "past_due";
 }
@@ -48,11 +63,8 @@ export async function syncCoachSubscription(
     return;
   }
 
-  const item = subscription.items?.data?.[0];
-  const priceLookup = item?.price?.lookup_key ?? item?.price?.metadata?.lovable_external_id ?? null;
-  const tier = priceLookup ? (PRICE_TIER[priceLookup] ?? null) : null;
-  const periodEnd = item?.current_period_end ?? subscription.current_period_end ?? null;
-  const trialEnd = subscription.trial_end ?? null;
+  const columns = coachPlanColumns(subscription);
+  const tier = columns.subscription_tier;
   const customerId =
     typeof subscription.customer === "string" ? subscription.customer : subscription.customer?.id;
 
@@ -105,13 +117,11 @@ export async function syncCoachSubscription(
     .update({
       stripe_customer_id: customerId,
       stripe_subscription_id: subscription.id,
-      subscription_status: subscription.status,
+      ...columns,
       // Effective tier reads subscription_tier alone, so an ended subscription
       // must not write a paid tier onto a coach who stays on a free plan.
       subscription_tier: incomingIsActive || nextEnt === "pending" ? tier : null,
       subscription_environment: env,
-      trial_ends_at: trialEnd ? new Date(trialEnd * 1000).toISOString() : null,
-      current_period_end: periodEnd ? new Date(periodEnd * 1000).toISOString() : null,
       entitlement: nextEnt,
     })
     .eq("user_id", userId);

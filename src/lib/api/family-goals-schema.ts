@@ -7,6 +7,7 @@
  * generated Swift client carry the real shapes.
  */
 import { z } from "zod";
+import { appStorePlanSchema } from "./app-store-purchases-schema";
 import type { AthleteGoalsDashboardDTO } from "@/lib/athlete-goals.server";
 import type { AthleteSettingsDTO } from "@/lib/athlete-settings.server";
 import type { ParentGoalAthleteDTO, ParentGoalSportDTO } from "@/lib/parent-goals.server";
@@ -74,4 +75,6 @@ export const teamPlanStatusSchema = z.object({
 /** The web's Team page, where billing is managed (PRD §6.8 rule 3: shown only on the US storefront). */
 export const parentTeamPlanResponseSchema = teamPlanStatusSchema.extend({
   manageUrl: z.string(),
+  /** The Team plan Apple bills, live or in billing retry (PRD #70); null when there is none. */
+  appStore: appStorePlanSchema.nullable(),
 });

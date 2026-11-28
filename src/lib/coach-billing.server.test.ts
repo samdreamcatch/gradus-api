@@ -91,6 +91,7 @@ describe("toCoachBilling", () => {
       promoLabel: "Spring 20% off",
       promoPercentOff: 20,
       manageUrl: BILLING_MANAGE_URL,
+      appStore: null,
     });
     expect("promoCode" in billing).toBe(false);
     expect("id" in billing).toBe(false);
@@ -176,6 +177,7 @@ describe("getCoachBilling", () => {
       promoLabel: "Spring 20% off",
       promoPercentOff: 20,
       manageUrl: BILLING_MANAGE_URL,
+      appStore: null,
     });
     expect(admin.calls.filter((c) => c.endsWith(".insert"))).toEqual([]);
   });

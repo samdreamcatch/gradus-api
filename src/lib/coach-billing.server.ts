@@ -12,6 +12,7 @@
 import type { CoachProfileDTO } from "./coach-profile-types";
 import { ApiError } from "./api/errors";
 import { dbError } from "./db-error";
+import { appStorePlan, type AppStorePlanDTO } from "./app-store-subscriptions.server";
 import { getCoachProfile, type CoachContext } from "./coach-onboarding.server";
 
 /** The web's plan section (billing portal): update the card, cancel. */
@@ -52,10 +53,15 @@ export type CoachBillingDTO = {
   promoLabel: string | null;
   promoPercentOff: number;
   manageUrl: string;
+  /** The plan Apple bills, live or in billing retry (PRD #70); null when there is none. */
+  appStore: AppStorePlanDTO | null;
 };
 
 /** The billing fields of a coach profile, plus the web's manage link. */
-export function toCoachBilling(profile: CoachProfileDTO): CoachBillingDTO {
+export function toCoachBilling(
+  profile: CoachProfileDTO,
+  appStore: AppStorePlanDTO | null = null,
+): CoachBillingDTO {
   return {
     entitlement: profile.entitlement,
     effectiveTier: profile.effectiveTier,
@@ -75,6 +81,7 @@ export function toCoachBilling(profile: CoachProfileDTO): CoachBillingDTO {
     promoLabel: profile.promoLabel,
     promoPercentOff: profile.promoPercentOff,
     manageUrl: billingManageUrl(profile),
+    appStore,
   };
 }
 
@@ -97,6 +104,9 @@ export async function getCoachBilling(ctx: CoachContext): Promise<CoachBillingDT
       message: "This account is not a coach.",
     });
   }
-  const { profile } = await getCoachProfile(ctx);
-  return toCoachBilling(profile);
+  const [{ profile }, appStore] = await Promise.all([
+    getCoachProfile(ctx),
+    appStorePlan(ctx.admin, ctx.userId, "coach"),
+  ]);
+  return toCoachBilling(profile, appStore);
 }

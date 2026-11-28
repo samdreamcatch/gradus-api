@@ -134,6 +134,7 @@ import { Route as AuthenticatedParentPlansPlanIdRouteImport } from './routes/_au
 import { Route as AuthenticatedParentResourcesIndexRouteImport } from './routes/_authenticated/parent.resources.index'
 import { Route as AuthenticatedParentSettingsAccountRouteImport } from './routes/_authenticated/parent.settings_.account'
 import { Route as ApiPublicBoardRefreshRouteImport } from './routes/api/public/board/refresh'
+import { Route as ApiPublicHooksAppStoreSyncRouteImport } from './routes/api/public/hooks/app-store-sync'
 import { Route as ApiPublicHooksBillingNoticesRouteImport } from './routes/api/public/hooks/billing-notices'
 import { Route as ApiPublicHooksCompetitionRecapsRouteImport } from './routes/api/public/hooks/competition-recaps'
 import { Route as ApiPublicHooksConsentRetentionRouteImport } from './routes/api/public/hooks/consent-retention'
@@ -284,6 +285,7 @@ import { Route as ApiV1InvitesParentClaimRouteImport } from './routes/api/v1/inv
 import { Route as ApiV1InvitesParentPreviewRouteImport } from './routes/api/v1/invites/parent/preview'
 import { Route as ApiV1LiveActivitiesTokensIndexRouteImport } from './routes/api/v1/live-activities/tokens/index'
 import { Route as ApiV1LiveActivitiesTokensTokenRouteImport } from './routes/api/v1/live-activities/tokens/$token'
+import { Route as ApiV1MeAppStoreTransactionsRouteImport } from './routes/api/v1/me/app-store/transactions'
 import { Route as ApiV1MeCelebrationsIndexRouteImport } from './routes/api/v1/me/celebrations/index'
 import { Route as ApiV1MeTermsAcceptRouteImport } from './routes/api/v1/me/terms_.accept'
 import { Route as ApiV1MessagesIdReactionRouteImport } from './routes/api/v1/messages/$id/reaction'
@@ -1076,6 +1078,12 @@ const ApiPublicBoardRefreshRoute = ApiPublicBoardRefreshRouteImport.update({
   path: '/api/public/board/refresh',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiPublicHooksAppStoreSyncRoute =
+  ApiPublicHooksAppStoreSyncRouteImport.update({
+    id: '/api/public/hooks/app-store-sync',
+    path: '/api/public/hooks/app-store-sync',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const ApiPublicHooksBillingNoticesRoute =
   ApiPublicHooksBillingNoticesRouteImport.update({
     id: '/api/public/hooks/billing-notices',
@@ -1890,6 +1898,12 @@ const ApiV1LiveActivitiesTokensTokenRoute =
     path: '/api/v1/live-activities/tokens/$token',
     getParentRoute: () => rootRouteImport,
   } as any)
+const ApiV1MeAppStoreTransactionsRoute =
+  ApiV1MeAppStoreTransactionsRouteImport.update({
+    id: '/api/v1/me/app-store/transactions',
+    path: '/api/v1/me/app-store/transactions',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const ApiV1MeCelebrationsIndexRoute =
   ApiV1MeCelebrationsIndexRouteImport.update({
     id: '/api/v1/me/celebrations/',
@@ -2536,6 +2550,7 @@ export interface FileRoutesByFullPath {
   '/parent/plans/$planId': typeof AuthenticatedParentPlansPlanIdRoute
   '/parent/settings/account': typeof AuthenticatedParentSettingsAccountRoute
   '/api/public/board/refresh': typeof ApiPublicBoardRefreshRoute
+  '/api/public/hooks/app-store-sync': typeof ApiPublicHooksAppStoreSyncRoute
   '/api/public/hooks/billing-notices': typeof ApiPublicHooksBillingNoticesRoute
   '/api/public/hooks/competition-recaps': typeof ApiPublicHooksCompetitionRecapsRoute
   '/api/public/hooks/consent-retention': typeof ApiPublicHooksConsentRetentionRoute
@@ -2682,6 +2697,7 @@ export interface FileRoutesByFullPath {
   '/api/v1/invites/parent/claim': typeof ApiV1InvitesParentClaimRoute
   '/api/v1/invites/parent/preview': typeof ApiV1InvitesParentPreviewRoute
   '/api/v1/live-activities/tokens/$token': typeof ApiV1LiveActivitiesTokensTokenRoute
+  '/api/v1/me/app-store/transactions': typeof ApiV1MeAppStoreTransactionsRoute
   '/api/v1/me/terms/accept': typeof ApiV1MeTermsAcceptRoute
   '/api/v1/messages/$id/reaction': typeof ApiV1MessagesIdReactionRoute
   '/api/v1/plans/$id/share-token': typeof ApiV1PlansIdShareTokenRoute
@@ -2899,6 +2915,7 @@ export interface FileRoutesByTo {
   '/parent/plans/$planId': typeof AuthenticatedParentPlansPlanIdRoute
   '/parent/settings/account': typeof AuthenticatedParentSettingsAccountRoute
   '/api/public/board/refresh': typeof ApiPublicBoardRefreshRoute
+  '/api/public/hooks/app-store-sync': typeof ApiPublicHooksAppStoreSyncRoute
   '/api/public/hooks/billing-notices': typeof ApiPublicHooksBillingNoticesRoute
   '/api/public/hooks/competition-recaps': typeof ApiPublicHooksCompetitionRecapsRoute
   '/api/public/hooks/consent-retention': typeof ApiPublicHooksConsentRetentionRoute
@@ -3045,6 +3062,7 @@ export interface FileRoutesByTo {
   '/api/v1/invites/parent/claim': typeof ApiV1InvitesParentClaimRoute
   '/api/v1/invites/parent/preview': typeof ApiV1InvitesParentPreviewRoute
   '/api/v1/live-activities/tokens/$token': typeof ApiV1LiveActivitiesTokensTokenRoute
+  '/api/v1/me/app-store/transactions': typeof ApiV1MeAppStoreTransactionsRoute
   '/api/v1/me/terms/accept': typeof ApiV1MeTermsAcceptRoute
   '/api/v1/messages/$id/reaction': typeof ApiV1MessagesIdReactionRoute
   '/api/v1/plans/$id/share-token': typeof ApiV1PlansIdShareTokenRoute
@@ -3270,6 +3288,7 @@ export interface FileRoutesById {
   '/_authenticated/parent/plans/$planId': typeof AuthenticatedParentPlansPlanIdRoute
   '/_authenticated/parent/settings_/account': typeof AuthenticatedParentSettingsAccountRoute
   '/api/public/board/refresh': typeof ApiPublicBoardRefreshRoute
+  '/api/public/hooks/app-store-sync': typeof ApiPublicHooksAppStoreSyncRoute
   '/api/public/hooks/billing-notices': typeof ApiPublicHooksBillingNoticesRoute
   '/api/public/hooks/competition-recaps': typeof ApiPublicHooksCompetitionRecapsRoute
   '/api/public/hooks/consent-retention': typeof ApiPublicHooksConsentRetentionRoute
@@ -3416,6 +3435,7 @@ export interface FileRoutesById {
   '/api/v1/invites/parent/claim': typeof ApiV1InvitesParentClaimRoute
   '/api/v1/invites/parent/preview': typeof ApiV1InvitesParentPreviewRoute
   '/api/v1/live-activities/tokens/$token': typeof ApiV1LiveActivitiesTokensTokenRoute
+  '/api/v1/me/app-store/transactions': typeof ApiV1MeAppStoreTransactionsRoute
   '/api/v1/me/terms_/accept': typeof ApiV1MeTermsAcceptRoute
   '/api/v1/messages/$id/reaction': typeof ApiV1MessagesIdReactionRoute
   '/api/v1/plans/$id/share-token': typeof ApiV1PlansIdShareTokenRoute
@@ -3641,6 +3661,7 @@ export interface FileRouteTypes {
     | '/parent/plans/$planId'
     | '/parent/settings/account'
     | '/api/public/board/refresh'
+    | '/api/public/hooks/app-store-sync'
     | '/api/public/hooks/billing-notices'
     | '/api/public/hooks/competition-recaps'
     | '/api/public/hooks/consent-retention'
@@ -3787,6 +3808,7 @@ export interface FileRouteTypes {
     | '/api/v1/invites/parent/claim'
     | '/api/v1/invites/parent/preview'
     | '/api/v1/live-activities/tokens/$token'
+    | '/api/v1/me/app-store/transactions'
     | '/api/v1/me/terms/accept'
     | '/api/v1/messages/$id/reaction'
     | '/api/v1/plans/$id/share-token'
@@ -4004,6 +4026,7 @@ export interface FileRouteTypes {
     | '/parent/plans/$planId'
     | '/parent/settings/account'
     | '/api/public/board/refresh'
+    | '/api/public/hooks/app-store-sync'
     | '/api/public/hooks/billing-notices'
     | '/api/public/hooks/competition-recaps'
     | '/api/public/hooks/consent-retention'
@@ -4150,6 +4173,7 @@ export interface FileRouteTypes {
     | '/api/v1/invites/parent/claim'
     | '/api/v1/invites/parent/preview'
     | '/api/v1/live-activities/tokens/$token'
+    | '/api/v1/me/app-store/transactions'
     | '/api/v1/me/terms/accept'
     | '/api/v1/messages/$id/reaction'
     | '/api/v1/plans/$id/share-token'
@@ -4374,6 +4398,7 @@ export interface FileRouteTypes {
     | '/_authenticated/parent/plans/$planId'
     | '/_authenticated/parent/settings_/account'
     | '/api/public/board/refresh'
+    | '/api/public/hooks/app-store-sync'
     | '/api/public/hooks/billing-notices'
     | '/api/public/hooks/competition-recaps'
     | '/api/public/hooks/consent-retention'
@@ -4520,6 +4545,7 @@ export interface FileRouteTypes {
     | '/api/v1/invites/parent/claim'
     | '/api/v1/invites/parent/preview'
     | '/api/v1/live-activities/tokens/$token'
+    | '/api/v1/me/app-store/transactions'
     | '/api/v1/me/terms_/accept'
     | '/api/v1/messages/$id/reaction'
     | '/api/v1/plans/$id/share-token'
@@ -4665,6 +4691,7 @@ export interface RootRouteChildren {
   BoardSlugWallRoute: typeof BoardSlugWallRoute
   LovableEmailSuppressionRoute: typeof LovableEmailSuppressionRoute
   ApiPublicBoardRefreshRoute: typeof ApiPublicBoardRefreshRoute
+  ApiPublicHooksAppStoreSyncRoute: typeof ApiPublicHooksAppStoreSyncRoute
   ApiPublicHooksBillingNoticesRoute: typeof ApiPublicHooksBillingNoticesRoute
   ApiPublicHooksCompetitionRecapsRoute: typeof ApiPublicHooksCompetitionRecapsRoute
   ApiPublicHooksConsentRetentionRoute: typeof ApiPublicHooksConsentRetentionRoute
@@ -4799,6 +4826,7 @@ export interface RootRouteChildren {
   ApiV1InvitesParentClaimRoute: typeof ApiV1InvitesParentClaimRoute
   ApiV1InvitesParentPreviewRoute: typeof ApiV1InvitesParentPreviewRoute
   ApiV1LiveActivitiesTokensTokenRoute: typeof ApiV1LiveActivitiesTokensTokenRoute
+  ApiV1MeAppStoreTransactionsRoute: typeof ApiV1MeAppStoreTransactionsRoute
   ApiV1MeTermsAcceptRoute: typeof ApiV1MeTermsAcceptRoute
   ApiV1MessagesIdReactionRoute: typeof ApiV1MessagesIdReactionRoute
   ApiV1PlansIdShareTokenRoute: typeof ApiV1PlansIdShareTokenRoute
@@ -5785,6 +5813,13 @@ declare module '@tanstack/react-router' {
       path: '/api/public/board/refresh'
       fullPath: '/api/public/board/refresh'
       preLoaderRoute: typeof ApiPublicBoardRefreshRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/public/hooks/app-store-sync': {
+      id: '/api/public/hooks/app-store-sync'
+      path: '/api/public/hooks/app-store-sync'
+      fullPath: '/api/public/hooks/app-store-sync'
+      preLoaderRoute: typeof ApiPublicHooksAppStoreSyncRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/public/hooks/billing-notices': {
@@ -6837,6 +6872,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiV1LiveActivitiesTokensTokenRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/v1/me/app-store/transactions': {
+      id: '/api/v1/me/app-store/transactions'
+      path: '/api/v1/me/app-store/transactions'
+      fullPath: '/api/v1/me/app-store/transactions'
+      preLoaderRoute: typeof ApiV1MeAppStoreTransactionsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/v1/me/celebrations/': {
       id: '/api/v1/me/celebrations/'
       path: '/api/v1/me/celebrations'
@@ -7823,6 +7865,7 @@ const rootRouteChildren: RootRouteChildren = {
   BoardSlugWallRoute: BoardSlugWallRoute,
   LovableEmailSuppressionRoute: LovableEmailSuppressionRoute,
   ApiPublicBoardRefreshRoute: ApiPublicBoardRefreshRoute,
+  ApiPublicHooksAppStoreSyncRoute: ApiPublicHooksAppStoreSyncRoute,
   ApiPublicHooksBillingNoticesRoute: ApiPublicHooksBillingNoticesRoute,
   ApiPublicHooksCompetitionRecapsRoute: ApiPublicHooksCompetitionRecapsRoute,
   ApiPublicHooksConsentRetentionRoute: ApiPublicHooksConsentRetentionRoute,
@@ -7961,6 +8004,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiV1InvitesParentClaimRoute: ApiV1InvitesParentClaimRoute,
   ApiV1InvitesParentPreviewRoute: ApiV1InvitesParentPreviewRoute,
   ApiV1LiveActivitiesTokensTokenRoute: ApiV1LiveActivitiesTokensTokenRoute,
+  ApiV1MeAppStoreTransactionsRoute: ApiV1MeAppStoreTransactionsRoute,
   ApiV1MeTermsAcceptRoute: ApiV1MeTermsAcceptRoute,
   ApiV1MessagesIdReactionRoute: ApiV1MessagesIdReactionRoute,
   ApiV1PlansIdShareTokenRoute: ApiV1PlansIdShareTokenRoute,
