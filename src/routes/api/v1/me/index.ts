@@ -19,6 +19,8 @@ import { callerSports } from "@/lib/caller-sports.server";
 import { isMinorOrUnconfirmed } from "@/lib/athlete-age";
 import { getAiConsent } from "@/lib/ai-consent.server";
 import { getInvoiceCurrency } from "@/lib/invoice-currency.server";
+import { pausedViaSchema } from "@/lib/api/play-install-schema";
+import { pausedViaFor } from "@/lib/app-store-notifications.server";
 
 const outputSchema = z.object({
   userId: z.string(),
@@ -35,6 +37,13 @@ const outputSchema = z.object({
   parentVerification: parentVerificationSchema.nullable(),
   /** Athlete only (PRD §6.13 A4): `active`, `provisional` or `paused`; `null` for other roles. */
   athleteAccountState: athleteAccountStateSchema.nullable(),
+  /**
+   * Athlete only, while paused (Android PRD §6.13 B4): where the pause came
+   * from, `app_store`, `google_play` or `support`, so the app's copy names the
+   * right store. A plain string; absent otherwise, and an unknown value reads
+   * as the generic copy.
+   */
+  pausedVia: pausedViaSchema.optional(),
   /**
    * Athlete only (decision #48): whether this athlete may make plans by voice.
    * False under 18 or with no birthdate on file (the server refuses their audio
@@ -257,6 +266,15 @@ export function getMeRouteOptions(): DefineApiRouteOptions<undefined, MeOutput> 
         birthdate?: string | null;
       } | null;
 
+      const athleteAccountState = athleteRow
+        ? ((athleteRow.account_state as AthleteAccountState | null | undefined) ?? "active")
+        : null;
+      const athleteId = (athleteRow as { id?: string } | null)?.id;
+      const pausedVia =
+        athleteAccountState === "paused" && athleteId
+          ? (await pausedViaFor(admin, [athleteId])).get(athleteId)
+          : undefined;
+
       return {
         userId,
         role,
@@ -267,9 +285,8 @@ export function getMeRouteOptions(): DefineApiRouteOptions<undefined, MeOutput> 
           acceptedAt: terms.data?.accepted_at ?? null,
         },
         parentVerification: parentRow ? toParentVerificationDTO(parentRow) : null,
-        athleteAccountState: athleteRow
-          ? ((athleteRow.account_state as AthleteAccountState | null | undefined) ?? "active")
-          : null,
+        athleteAccountState,
+        ...(pausedVia ? { pausedVia } : {}),
         athleteVoiceToPlan:
           role === "athlete" && athleteRow ? !isMinorOrUnconfirmed(athleteRow.birthdate) : null,
         sports,

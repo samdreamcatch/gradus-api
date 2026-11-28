@@ -47,6 +47,19 @@ type Admin = typeof supabaseAdmin;
 
 export const DEFAULT_APP_BUNDLE_ID = "training.gradus.app";
 export const RESCIND_CONSENT_REASON = "rescind_consent";
+/** Consent withdrawn through Google Play (Family Link), imported from Play Console (Android PRD §6.13 B4). */
+export const PLAY_REVOKED_REASON = "play_revoked";
+
+/**
+ * Where a pause came from (Android PRD §6.13 B4 "Paused copy"): Apple's
+ * `RESCIND_CONSENT`, Google Play's revoked approval, or support. Sent as a
+ * plain string (`pausedVia`) so a client built before a value still decodes.
+ */
+export type PausedVia = "app_store" | "google_play" | "support";
+/** The environment under which a Play install is recorded beside Apple downloads (exemptions, logs). */
+export const PLAY_INSTALL_ENVIRONMENT = "Play";
+/** A withdrawal the restore flow reasons about: an Apple download or a Play install. */
+export type Withdrawal = { app_transaction_id: string; environment: string };
 
 /** The app's bundle id; `APNS_BUNDLE_ID` already overrides it for pushes. */
 export function appBundleId(env: NodeJS.ProcessEnv = process.env): string {
@@ -211,7 +224,12 @@ export async function registerAppTransaction(
     );
     const stillWithdrawn = !exempt || ms(rescindedAt) > ms(exempt);
     // Only a newly paused athlete is announced: the app re-reports weekly.
-    if (stillWithdrawn) await pauseForRescind(admin, [athleteId], deps, { notify: "newlyPaused" });
+    if (stillWithdrawn) {
+      await pauseForWithdrawal(admin, [athleteId], deps, {
+        notify: "newlyPaused",
+        via: "app_store",
+      });
+    }
   }
   return { ok: true, bound: true };
 }
@@ -266,7 +284,7 @@ export async function applyRescindConsent(
     console.error("[app-store] RESCIND_CONSENT for a download no athlete is bound to yet");
     return { paused: 0, revoked: 0 };
   }
-  return pauseForRescind(admin, athleteIds, deps, { notify: "all" });
+  return pauseForWithdrawal(admin, athleteIds, deps, { notify: "all", via: "app_store" });
 }
 
 /**
@@ -277,13 +295,14 @@ export async function applyRescindConsent(
  * a repeat to one notification on the device. The binding path tells only
  * athletes it newly paused (`newlyPaused`), since the app re-reports weekly.
  */
-async function pauseForRescind(
+export async function pauseForWithdrawal(
   admin: Admin,
   athleteIds: string[],
   deps: AppStoreDeps,
-  opts: { notify: "all" | "newlyPaused" },
+  opts: { notify: "all" | "newlyPaused"; via: PausedVia },
 ): Promise<RescindResult> {
   const now = deps.now ?? new Date();
+  const reason = opts.via === "google_play" ? PLAY_REVOKED_REASON : RESCIND_CONSENT_REASON;
   const rows = await admin
     .from("athletes")
     .select("id, first_name, account_state")
@@ -308,7 +327,7 @@ async function pauseForRescind(
           external_id: a.id,
           event: "paused",
           received_at: now.toISOString(),
-          payload: { priorState: a.account_state ?? "active" } as Json,
+          payload: { priorState: a.account_state ?? "active", via: opts.via } as Json,
         },
         { onConflict: "source,external_id" },
       );
@@ -318,11 +337,7 @@ async function pauseForRescind(
       paused++;
       newlyPaused.add(a.id);
     }
-    revoked += await revokeGuardianConsent(admin, {
-      athleteId: a.id,
-      reason: RESCIND_CONSENT_REASON,
-      now,
-    });
+    revoked += await revokeGuardianConsent(admin, { athleteId: a.id, reason, now });
   }
 
   const notices = athletes
@@ -330,15 +345,22 @@ async function pauseForRescind(
     .map((a) => ({ athleteId: a.id, firstName: (a.first_name ?? "").trim() || "Your athlete" }));
   if (notices.length > 0) {
     const notify = deps.notify ?? notifyUsers;
-    await inBackground("rescind_consent push", () => notifyRescinded(admin, notices, notify));
+    await inBackground("rescind_consent push", () =>
+      notifyRescinded(admin, notices, notify, opts.via),
+    );
   }
   return { paused, revoked };
 }
+
+/** What the family and the coaches are told the withdrawal came through. */
+const withdrawnThrough = (via: PausedVia): string =>
+  via === "google_play" ? "through Google Play (Family Link)" : "through Apple";
 
 async function notifyRescinded(
   admin: Admin,
   notices: { athleteId: string; firstName: string }[],
   notify: typeof notifyUsers,
+  via: PausedVia = "app_store",
 ): Promise<void> {
   for (const { athleteId, firstName } of notices) {
     const family = await athleteHouseholdUserIds(admin, athleteId, { includeAthlete: false });
@@ -346,7 +368,7 @@ async function notifyRescinded(
       type: "consent_rescinded",
       route: "settings/athletes",
       title: `${firstName}'s Gradus account is paused`,
-      body: "Consent for their use of Gradus was withdrawn through Apple. Messages and coach connections are on hold.",
+      body: `Consent for their use of Gradus was withdrawn ${withdrawnThrough(via)}. Messages and coach connections are on hold.`,
       collapseId: `consent_rescinded:${athleteId}`,
     });
 
@@ -359,7 +381,7 @@ async function notifyRescinded(
       type: "consent_rescinded",
       route: "coach/roster",
       title: `${firstName}'s account is paused`,
-      body: "Their family withdrew consent through Apple. Messaging with them is on hold.",
+      body: `Their family withdrew consent ${withdrawnThrough(via)}. Messaging with them is on hold.`,
       collapseId: `consent_rescinded:${athleteId}`,
     });
   }
@@ -526,11 +548,11 @@ const S1_PROVISIONAL_SINCE = "2026-09-26T00:00:00Z";
 /** Timestamps from Postgres (`+00:00`) and from JS (`Z`) compared as instants, not strings. */
 const ms = (t: string | null | undefined) => (t ? Date.parse(t) : NaN);
 
-const exemptionId = (athleteId: string, environment: string, appTransactionId: string) =>
+export const exemptionId = (athleteId: string, environment: string, appTransactionId: string) =>
   `${athleteId}:${environment}:${appTransactionId}`;
 
-/** When an admin restore exempted this athlete from this download's withdrawal, if ever. */
-async function restoreExemptionAt(
+/** When an admin restore exempted this athlete from this download's (or Play install's) withdrawal, if ever. */
+export async function restoreExemptionAt(
   admin: Admin,
   athleteId: string,
   environment: string,
@@ -554,6 +576,8 @@ export interface PausedAthleteDTO {
   birthdate: string | null;
   /** When the athlete was paused (the pause record, else the withdrawal or the consent revocation). */
   pausedAt: string | null;
+  /** Where the pause came from: `app_store`, `google_play` or `support`. */
+  pausedVia: PausedVia;
   parent: {
     parentId: string;
     userId: string | null;
@@ -616,7 +640,7 @@ export async function listPausedAthletes(admin: Admin): Promise<PausedAthleteDTO
   const parentIds = Array.from(
     new Set(rows.map((r) => r.parent_id).filter((x): x is string => !!x)),
   );
-  const [pausesRes, revokedRes, boundRes, parentsRes] = await Promise.all([
+  const [pausesRes, revokedRes, boundRes, parentsRes, playBoundRes] = await Promise.all([
     admin
       .from("webhook_receipts")
       .select("external_id, received_at, payload")
@@ -626,7 +650,7 @@ export async function listPausedAthletes(admin: Admin): Promise<PausedAthleteDTO
       .from("guardian_consents")
       .select("athlete_id, revoked_at")
       .in("athlete_id", ids)
-      .eq("revoked_reason", RESCIND_CONSENT_REASON),
+      .in("revoked_reason", [RESCIND_CONSENT_REASON, PLAY_REVOKED_REASON]),
     admin
       .from("app_store_app_transactions")
       .select("athlete_id, app_transaction_id, environment")
@@ -637,18 +661,28 @@ export async function listPausedAthletes(admin: Admin): Promise<PausedAthleteDTO
           .select("id, user_id, first_name, last_name, adult_verified_at")
           .in("id", parentIds)
       : Promise.resolve({ data: [], error: null }),
+    playBindings(admin, ids),
   ]);
   if (pausesRes.error) dbError(pausesRes.error);
   if (revokedRes.error) dbError(revokedRes.error);
   if (boundRes.error) dbError(boundRes.error);
   if (parentsRes.error) dbError(parentsRes.error);
 
-  const bound = (boundRes.data ?? []) as {
-    athlete_id: string;
-    app_transaction_id: string;
-    environment: string;
-  }[];
-  const txnIds = Array.from(new Set(bound.map((b) => b.app_transaction_id)));
+  const bound: { athlete_id: string; app_transaction_id: string; environment: string }[] = [
+    ...((boundRes.data ?? []) as {
+      athlete_id: string;
+      app_transaction_id: string;
+      environment: string;
+    }[]),
+    ...playBoundRes,
+  ];
+  const txnIds = Array.from(
+    new Set(
+      bound
+        .filter((b) => b.environment !== PLAY_INSTALL_ENVIRONMENT)
+        .map((b) => b.app_transaction_id),
+    ),
+  );
   const rescindedRes = txnIds.length
     ? await admin
         .from("app_store_rescinded_transactions")
@@ -665,16 +699,34 @@ export async function listPausedAthletes(admin: Admin): Promise<PausedAthleteDTO
       }[]
     ).map((r) => [`${r.environment}:${r.app_transaction_id}`, r.rescinded_at]),
   );
+  for (const [key, at] of await playRevocationsAt(
+    admin,
+    bound
+      .filter((b) => b.environment === PLAY_INSTALL_ENVIRONMENT)
+      .map((b) => b.app_transaction_id),
+  )) {
+    rescindedAt.set(key, at);
+  }
 
   const pausedAt = new Map<string, string>();
   const priorState = new Map<string, string>();
+  const viaRecorded = new Map<string, PausedVia>();
   for (const p of (pausesRes.data ?? []) as {
     external_id: string;
     received_at: string;
-    payload: { priorState?: string } | null;
+    payload: { priorState?: string; via?: string } | null;
   }[]) {
     pausedAt.set(p.external_id, p.received_at);
     if (p.payload?.priorState) priorState.set(p.external_id, p.payload.priorState);
+    if (p.payload?.via === "google_play" || p.payload?.via === "app_store") {
+      viaRecorded.set(p.external_id, p.payload.via);
+    }
+  }
+  const withdrawnBy = new Map<string, PausedVia>();
+  for (const b of bound) {
+    if (!rescindedAt.has(`${b.environment}:${b.app_transaction_id}`)) continue;
+    const via: PausedVia = b.environment === PLAY_INSTALL_ENVIRONMENT ? "google_play" : "app_store";
+    if (!withdrawnBy.has(b.athlete_id)) withdrawnBy.set(b.athlete_id, via);
   }
   const fallbackAt = new Map<string, string>();
   for (const r of (revokedRes.data ?? []) as { athlete_id: string; revoked_at: string | null }[]) {
@@ -711,6 +763,7 @@ export async function listPausedAthletes(admin: Admin): Promise<PausedAthleteDTO
         lastName: r.last_name ?? "",
         birthdate: r.birthdate,
         pausedAt: pausedAt.get(r.id) ?? fallbackAt.get(r.id) ?? null,
+        pausedVia: viaRecorded.get(r.id) ?? withdrawnBy.get(r.id) ?? "support",
         parent: p
           ? {
               parentId: p.id,
@@ -813,7 +866,11 @@ export async function restorePausedAthlete(
     .select("app_transaction_id, environment")
     .eq("athlete_id", athlete.id);
   if (bound.error) dbError(bound.error);
-  const downloads = (bound.data ?? []) as { app_transaction_id: string; environment: string }[];
+  // Apple downloads and Play installs alike: each gets its own exemption.
+  const downloads: Withdrawal[] = [
+    ...((bound.data ?? []) as { app_transaction_id: string; environment: string }[]),
+    ...(await playBindings(admin, [athlete.id])),
+  ];
   for (const d of downloads) {
     const ex = await admin.from("webhook_receipts").upsert(
       {
@@ -834,7 +891,7 @@ export async function restorePausedAthlete(
   if (before && (!seen || ms(before) > ms(seen))) {
     throw conflict(
       "withdrawn_again",
-      "Apple reported a newer consent withdrawal for this athlete. Reload the list and check before restoring.",
+      "A newer consent withdrawal was reported for this athlete. Reload the list and check before restoring.",
     );
   }
 
@@ -866,11 +923,11 @@ export async function restorePausedAthlete(
   const after = await latestWithdrawalAt(admin, downloads);
   const overridden = !!after && ms(after) > ms(nowIso);
   if (overridden) {
-    await pauseForRescind(
+    await pauseForWithdrawal(
       admin,
       [athlete.id],
       { now: new Date(Math.max(Date.now(), now.getTime() + 1)), notify: args.notify },
-      { notify: "newlyPaused" },
+      { notify: "newlyPaused", via: await latestWithdrawalVia(admin, downloads) },
     );
   }
 
@@ -893,7 +950,7 @@ export async function restorePausedAthlete(
   if (overridden) {
     throw conflict(
       "withdrawn_again",
-      "Apple reported a new consent withdrawal while restoring. The athlete is paused again.",
+      "A new consent withdrawal was reported while restoring. The athlete is paused again.",
     );
   }
 
@@ -906,28 +963,161 @@ export async function restorePausedAthlete(
 }
 
 /** The latest `rescinded_at` among these downloads, or null. */
-async function latestWithdrawalAt(
+/** The newest withdrawal across these downloads and installs, with where it came from. */
+async function latestWithdrawal(
   admin: Admin,
-  downloads: { app_transaction_id: string; environment: string }[],
-): Promise<string | null> {
+  downloads: Withdrawal[],
+): Promise<{ at: string; via: PausedVia } | null> {
   if (downloads.length === 0) return null;
-  const res = await admin
-    .from("app_store_rescinded_transactions")
-    .select("app_transaction_id, environment, rescinded_at")
-    .in(
-      "app_transaction_id",
-      downloads.map((d) => d.app_transaction_id),
-    );
-  if (res.error) dbError(res.error);
-  const mine = new Set(downloads.map((d) => `${d.environment}:${d.app_transaction_id}`));
-  let latest: string | null = null;
-  for (const r of (res.data ?? []) as {
-    app_transaction_id: string;
-    environment: string;
-    rescinded_at: string;
-  }[]) {
-    if (mine.has(`${r.environment}:${r.app_transaction_id}`))
-      latest = later(latest, r.rescinded_at);
+  const apple = downloads.filter((d) => d.environment !== PLAY_INSTALL_ENVIRONMENT);
+  const play = downloads
+    .filter((d) => d.environment === PLAY_INSTALL_ENVIRONMENT)
+    .map((d) => d.app_transaction_id);
+  let latest: { at: string; via: PausedVia } | null = null;
+  const take = (at: string | null | undefined, via: PausedVia) => {
+    if (at && (!latest || ms(at) > ms(latest.at))) latest = { at, via };
+  };
+  if (apple.length) {
+    const res = await admin
+      .from("app_store_rescinded_transactions")
+      .select("app_transaction_id, environment, rescinded_at")
+      .in(
+        "app_transaction_id",
+        apple.map((d) => d.app_transaction_id),
+      );
+    if (res.error) dbError(res.error);
+    const mine = new Set(apple.map((d) => `${d.environment}:${d.app_transaction_id}`));
+    for (const r of (res.data ?? []) as {
+      app_transaction_id: string;
+      environment: string;
+      rescinded_at: string;
+    }[]) {
+      if (mine.has(`${r.environment}:${r.app_transaction_id}`)) take(r.rescinded_at, "app_store");
+    }
   }
+  for (const [, at] of await playRevocationsAt(admin, play)) take(at, "google_play");
   return latest;
+}
+
+async function latestWithdrawalVia(admin: Admin, downloads: Withdrawal[]): Promise<PausedVia> {
+  return (await latestWithdrawal(admin, downloads))?.via ?? "app_store";
+}
+
+async function latestWithdrawalAt(admin: Admin, downloads: Withdrawal[]): Promise<string | null> {
+  return (await latestWithdrawal(admin, downloads))?.at ?? null;
+}
+
+/* ------------------------------------------------- Google Play installs */
+
+/** The Play installs these athletes are bound to, in the shape of a download (`environment` "Play"). */
+async function playBindings(
+  admin: Admin,
+  athleteIds: string[],
+): Promise<{ athlete_id: string; app_transaction_id: string; environment: string }[]> {
+  if (athleteIds.length === 0) return [];
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const res = await (admin as any)
+    .from("play_age_signal_installs")
+    .select("athlete_id, install_id")
+    .in("athlete_id", athleteIds);
+  if (res.error) {
+    // Before the migration there are no Play bindings.
+    if (res.error.code === "42P01" || res.error.code === "PGRST205") return [];
+    dbError(res.error);
+  }
+  return ((res.data ?? []) as { athlete_id: string; install_id: string }[]).map((r) => ({
+    athlete_id: r.athlete_id,
+    app_transaction_id: r.install_id,
+    environment: PLAY_INSTALL_ENVIRONMENT,
+  }));
+}
+
+/** When Play Console revoked these installs, keyed `Play:<installId>`. */
+async function playRevocationsAt(admin: Admin, installIds: string[]): Promise<Map<string, string>> {
+  const out = new Map<string, string>();
+  if (installIds.length === 0) return out;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const res = await (admin as any)
+    .from("play_revoked_installs")
+    .select("install_id, revoked_at")
+    .in("install_id", installIds);
+  if (res.error) {
+    if (res.error.code === "42P01" || res.error.code === "PGRST205") return out;
+    dbError(res.error);
+  }
+  for (const r of (res.data ?? []) as { install_id: string; revoked_at: string }[]) {
+    out.set(`${PLAY_INSTALL_ENVIRONMENT}:${r.install_id}`, r.revoked_at);
+  }
+  return out;
+}
+
+/**
+ * Where each paused athlete's pause came from (Android PRD §6.13 B4 "Paused
+ * copy"): the pause record's own note, else the withdrawal on file (an Apple
+ * download or a Play install), else support. Never throws: an unknown
+ * origin reads as `support`, whose copy names no store.
+ */
+export async function pausedViaFor(
+  admin: Admin,
+  athleteIds: string[],
+): Promise<Map<string, PausedVia>> {
+  const out = new Map<string, PausedVia>();
+  if (athleteIds.length === 0) return out;
+  try {
+    const [pauses, apple, play] = await Promise.all([
+      admin
+        .from("webhook_receipts")
+        .select("external_id, payload")
+        .eq("source", PAUSE_RECORD_SOURCE)
+        .in("external_id", athleteIds),
+      admin
+        .from("app_store_app_transactions")
+        .select("athlete_id, app_transaction_id, environment")
+        .in("athlete_id", athleteIds),
+      playBindings(admin, athleteIds),
+    ]);
+    for (const p of (pauses.data ?? []) as {
+      external_id: string;
+      payload: { via?: string } | null;
+    }[]) {
+      if (p.payload?.via === "google_play" || p.payload?.via === "app_store") {
+        out.set(p.external_id, p.payload.via);
+      }
+    }
+    const appleRows = (apple.data ?? []) as {
+      athlete_id: string;
+      app_transaction_id: string;
+      environment: string;
+    }[];
+    const txnIds = appleRows.map((r) => r.app_transaction_id);
+    const rescinded = txnIds.length
+      ? await admin
+          .from("app_store_rescinded_transactions")
+          .select("app_transaction_id, environment")
+          .in("app_transaction_id", txnIds)
+      : { data: [] as { app_transaction_id: string; environment: string }[] };
+    const rescindedKeys = new Set(
+      ((rescinded.data ?? []) as { app_transaction_id: string; environment: string }[]).map(
+        (r) => `${r.environment}:${r.app_transaction_id}`,
+      ),
+    );
+    for (const r of appleRows) {
+      if (!out.has(r.athlete_id) && rescindedKeys.has(`${r.environment}:${r.app_transaction_id}`)) {
+        out.set(r.athlete_id, "app_store");
+      }
+    }
+    const revoked = await playRevocationsAt(
+      admin,
+      play.map((b) => b.app_transaction_id),
+    );
+    for (const b of play) {
+      if (!out.has(b.athlete_id) && revoked.has(`${b.environment}:${b.app_transaction_id}`)) {
+        out.set(b.athlete_id, "google_play");
+      }
+    }
+  } catch (err) {
+    console.error("[paused] could not read where a pause came from", err);
+  }
+  for (const id of athleteIds) if (!out.has(id)) out.set(id, "support");
+  return out;
 }

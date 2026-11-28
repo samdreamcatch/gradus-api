@@ -19,6 +19,7 @@ import { isMinorBirthdate } from "./athlete-age";
 import { ApiError } from "./api/errors";
 import { inBackground } from "./background";
 import { dbError } from "./db-error";
+import { pausedViaFor } from "./app-store-notifications.server";
 import {
   assertParentVerified,
   getParentVerificationById,
@@ -106,6 +107,8 @@ export type ParentSettingsAthleteDTO = {
   hasAccount: boolean;
   /** PRD §6.13 A4: `active`, `provisional` (waiting on a verified guardian) or `paused` (consent withdrawn). */
   accountState: AthleteAccountState;
+  /** While paused (Android PRD §6.13 B4): `app_store`, `google_play` or `support`; absent otherwise. */
+  pausedVia?: string;
   inviteCode: string | null;
   coaches: ParentSettingsCoachDTO[];
   sports: ParentSettingsSportDTO[];
@@ -415,6 +418,12 @@ export async function getParentSettings(ctx: ParentSettingsContext): Promise<Par
 
   const stateOf = (a: { account_state?: string | null }): AthleteAccountState =>
     (a.account_state as AthleteAccountState | null | undefined) ?? "active";
+  const pausedIds = athletes.filter((a) => stateOf(a) === "paused").map((a) => a.id);
+  const pausedVia = pausedIds.length
+    ? await pausedViaFor(admin, pausedIds)
+    : new Map<string, string>();
+  const viaOf = (a: { id: string; account_state?: string | null }) =>
+    stateOf(a) === "paused" ? { pausedVia: pausedVia.get(a.id) ?? "support" } : {};
 
   return {
     profile: {
@@ -432,6 +441,7 @@ export async function getParentSettings(ctx: ParentSettingsContext): Promise<Par
           username: null,
           hasAccount: false,
           accountState: stateOf(a),
+          ...viaOf(a),
           inviteCode: null,
           coaches: [],
           sports: [],
@@ -515,6 +525,7 @@ export async function getParentSettings(ctx: ParentSettingsContext): Promise<Par
         username: (a as { username: string | null }).username ?? null,
         hasAccount: !!(a as { user_id: string | null }).user_id,
         accountState: stateOf(a),
+        ...viaOf(a),
         inviteCode: codeMap.get(a.id) ?? null,
         coaches,
         sports,

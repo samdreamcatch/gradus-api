@@ -790,7 +790,7 @@ describe("restorePausedAthlete (Admin → Paused athletes, §12 #29)", () => {
     const record = admin.tables.webhook_receipts.find(
       (r) => r.source === "app_store_pause" && r.external_id === ATHLETE,
     )!;
-    expect(record.payload).toEqual({ priorState: "provisional" });
+    expect(record.payload).toEqual({ priorState: "provisional", via: "app_store" });
     expect((await restore(admin)).state).toBe("provisional");
   });
 

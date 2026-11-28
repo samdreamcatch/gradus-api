@@ -184,6 +184,7 @@ import { Route as ApiV1MeAiConsentRouteImport } from './routes/api/v1/me/ai-cons
 import { Route as ApiV1MeAppTransactionRouteImport } from './routes/api/v1/me/app-transaction'
 import { Route as ApiV1MeDeletionImpactRouteImport } from './routes/api/v1/me/deletion-impact'
 import { Route as ApiV1MeInvoiceCurrencyRouteImport } from './routes/api/v1/me/invoice-currency'
+import { Route as ApiV1MePlayInstallRouteImport } from './routes/api/v1/me/play-install'
 import { Route as ApiV1MePresenceRouteImport } from './routes/api/v1/me/presence'
 import { Route as ApiV1MePromoCodeRouteImport } from './routes/api/v1/me/promo-code'
 import { Route as ApiV1MeTermsRouteImport } from './routes/api/v1/me/terms'
@@ -1353,6 +1354,11 @@ const ApiV1MeDeletionImpactRoute = ApiV1MeDeletionImpactRouteImport.update({
 const ApiV1MeInvoiceCurrencyRoute = ApiV1MeInvoiceCurrencyRouteImport.update({
   id: '/api/v1/me/invoice-currency',
   path: '/api/v1/me/invoice-currency',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiV1MePlayInstallRoute = ApiV1MePlayInstallRouteImport.update({
+  id: '/api/v1/me/play-install',
+  path: '/api/v1/me/play-install',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiV1MePresenceRoute = ApiV1MePresenceRouteImport.update({
@@ -2638,6 +2644,7 @@ export interface FileRoutesByFullPath {
   '/api/v1/me/app-transaction': typeof ApiV1MeAppTransactionRoute
   '/api/v1/me/deletion-impact': typeof ApiV1MeDeletionImpactRoute
   '/api/v1/me/invoice-currency': typeof ApiV1MeInvoiceCurrencyRoute
+  '/api/v1/me/play-install': typeof ApiV1MePlayInstallRoute
   '/api/v1/me/presence': typeof ApiV1MePresenceRoute
   '/api/v1/me/promo-code': typeof ApiV1MePromoCodeRoute
   '/api/v1/me/terms': typeof ApiV1MeTermsRoute
@@ -3009,6 +3016,7 @@ export interface FileRoutesByTo {
   '/api/v1/me/app-transaction': typeof ApiV1MeAppTransactionRoute
   '/api/v1/me/deletion-impact': typeof ApiV1MeDeletionImpactRoute
   '/api/v1/me/invoice-currency': typeof ApiV1MeInvoiceCurrencyRoute
+  '/api/v1/me/play-install': typeof ApiV1MePlayInstallRoute
   '/api/v1/me/presence': typeof ApiV1MePresenceRoute
   '/api/v1/me/promo-code': typeof ApiV1MePromoCodeRoute
   '/api/v1/me/terms': typeof ApiV1MeTermsRoute
@@ -3388,6 +3396,7 @@ export interface FileRoutesById {
   '/api/v1/me/app-transaction': typeof ApiV1MeAppTransactionRoute
   '/api/v1/me/deletion-impact': typeof ApiV1MeDeletionImpactRoute
   '/api/v1/me/invoice-currency': typeof ApiV1MeInvoiceCurrencyRoute
+  '/api/v1/me/play-install': typeof ApiV1MePlayInstallRoute
   '/api/v1/me/presence': typeof ApiV1MePresenceRoute
   '/api/v1/me/promo-code': typeof ApiV1MePromoCodeRoute
   '/api/v1/me/terms': typeof ApiV1MeTermsRoute
@@ -3767,6 +3776,7 @@ export interface FileRouteTypes {
     | '/api/v1/me/app-transaction'
     | '/api/v1/me/deletion-impact'
     | '/api/v1/me/invoice-currency'
+    | '/api/v1/me/play-install'
     | '/api/v1/me/presence'
     | '/api/v1/me/promo-code'
     | '/api/v1/me/terms'
@@ -4138,6 +4148,7 @@ export interface FileRouteTypes {
     | '/api/v1/me/app-transaction'
     | '/api/v1/me/deletion-impact'
     | '/api/v1/me/invoice-currency'
+    | '/api/v1/me/play-install'
     | '/api/v1/me/presence'
     | '/api/v1/me/promo-code'
     | '/api/v1/me/terms'
@@ -4516,6 +4527,7 @@ export interface FileRouteTypes {
     | '/api/v1/me/app-transaction'
     | '/api/v1/me/deletion-impact'
     | '/api/v1/me/invoice-currency'
+    | '/api/v1/me/play-install'
     | '/api/v1/me/presence'
     | '/api/v1/me/promo-code'
     | '/api/v1/me/terms'
@@ -4815,6 +4827,7 @@ export interface RootRouteChildren {
   ApiV1MeAppTransactionRoute: typeof ApiV1MeAppTransactionRoute
   ApiV1MeDeletionImpactRoute: typeof ApiV1MeDeletionImpactRoute
   ApiV1MeInvoiceCurrencyRoute: typeof ApiV1MeInvoiceCurrencyRoute
+  ApiV1MePlayInstallRoute: typeof ApiV1MePlayInstallRoute
   ApiV1MePresenceRoute: typeof ApiV1MePresenceRoute
   ApiV1MePromoCodeRoute: typeof ApiV1MePromoCodeRoute
   ApiV1MeTermsRoute: typeof ApiV1MeTermsRoute
@@ -6245,6 +6258,13 @@ declare module '@tanstack/react-router' {
       path: '/api/v1/me/invoice-currency'
       fullPath: '/api/v1/me/invoice-currency'
       preLoaderRoute: typeof ApiV1MeInvoiceCurrencyRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/v1/me/play-install': {
+      id: '/api/v1/me/play-install'
+      path: '/api/v1/me/play-install'
+      fullPath: '/api/v1/me/play-install'
+      preLoaderRoute: typeof ApiV1MePlayInstallRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/v1/me/presence': {
@@ -8037,6 +8057,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiV1MeAppTransactionRoute: ApiV1MeAppTransactionRoute,
   ApiV1MeDeletionImpactRoute: ApiV1MeDeletionImpactRoute,
   ApiV1MeInvoiceCurrencyRoute: ApiV1MeInvoiceCurrencyRoute,
+  ApiV1MePlayInstallRoute: ApiV1MePlayInstallRoute,
   ApiV1MePresenceRoute: ApiV1MePresenceRoute,
   ApiV1MePromoCodeRoute: ApiV1MePromoCodeRoute,
   ApiV1MeTermsRoute: ApiV1MeTermsRoute,

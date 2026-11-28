@@ -19,6 +19,7 @@ import "../src/routes/api/v1/me/terms_.accept";
 import "../src/routes/api/v1/me/ai-consent";
 import "../src/routes/api/v1/me/invoice-currency";
 import "../src/routes/api/v1/me/play/purchases";
+import "../src/routes/api/v1/me/play-install";
 import "../src/routes/api/v1/coach/profile";
 import "../src/routes/api/v1/coach/levels";
 import "../src/routes/api/v1/coach/onboarding/complete";

@@ -1,16 +1,19 @@
 /**
  * Admin panel server functions for athletes paused by Apple's
- * `RESCIND_CONSENT` (PRD §12 #29). Internal admins only
- * (`has_role(admin)`), like the rest of the admin pages. The logic lives in
- * app-store-notifications.server.ts next to the pause it undoes.
+ * `RESCIND_CONSENT` (PRD §12 #29) or a Google Play revoked approval (Android
+ * PRD §6.13 B4, S-11). Internal admins only (`has_role(admin)`), like the rest
+ * of the admin pages. The logic lives in app-store-notifications.server.ts
+ * next to the pause it undoes, and in play-age-signals.server.ts for the
+ * Play Console import.
  */
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { dbError } from "./db-error";
 import type { PausedAthleteDTO, RestoreResult } from "./app-store-notifications.server";
+import type { PlayRevocationImportResult } from "./play-age-signals.server";
 
-export type { PausedAthleteDTO, RestoreResult };
+export type { PausedAthleteDTO, RestoreResult, PlayRevocationImportResult };
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type AnyClient = any;
@@ -60,4 +63,23 @@ export const adminRestorePausedAthlete = createServerFn({ method: "POST" })
       note: data.note,
       seenWithdrawalAt: data.seenWithdrawalAt,
     });
+  });
+
+export const importPlayRevocationsInput = z.object({
+  /** Play Console's revoked-approvals export, as text (install id and revocation time per row). */
+  csv: z.string().min(1).max(2_000_000),
+});
+
+/**
+ * Import Play Console's revoked approvals (Android PRD §6.13 B4): pauses
+ * every athlete bound to a newly revoked install, remembers installs nobody
+ * is bound to yet. Idempotent per `(installId, revokedAt)`.
+ */
+export const adminImportPlayRevocations = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((d: unknown) => importPlayRevocationsInput.parse(d))
+  .handler(async ({ context, data }): Promise<PlayRevocationImportResult> => {
+    const adminUserId = await assertAdmin(context);
+    const { importPlayRevocations } = await import("./play-age-signals.server");
+    return importPlayRevocations(await adminClient(), data.csv, { adminUserId });
   });

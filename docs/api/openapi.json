@@ -277,6 +277,9 @@
                         "paused"
                       ]
                     },
+                    "pausedVia": {
+                      "type": "string"
+                    },
                     "athleteVoiceToPlan": {
                       "type": [
                         "boolean",
@@ -869,6 +872,73 @@
                   },
                   "required": [
                     "results"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/me/play-install": {
+      "post": {
+        "operationId": "registerPlayInstall",
+        "summary": "Bind the signed-in athlete to this device's Google Play install",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "installId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  }
+                },
+                "required": [
+                  "installId"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    },
+                    "bound": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "bound"
                   ]
                 }
               }
@@ -17812,6 +17882,9 @@
                               "provisional",
                               "paused"
                             ]
+                          },
+                          "pausedVia": {
+                            "type": "string"
                           },
                           "inviteCode": {
                             "type": [
