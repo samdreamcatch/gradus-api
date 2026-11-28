@@ -51,7 +51,8 @@ export function fakeAdmin(seed: Record<string, Row[]>, opts: FakeOptions = {}) {
     };
     // Only the columns asked for come back, so a forgotten one shows.
     const pick = (r: Row): Row =>
-      st.columns === "*"
+      // Embedded relations ("x!inner(...)") come back whole.
+      st.columns === "*" || st.columns.includes("(")
         ? { ...r }
         : Object.fromEntries(st.columns.split(",").map((c) => [c.trim(), r[c.trim()] ?? null]));
     const exec = (): { data: any; error: any } => {
@@ -100,6 +101,8 @@ export function fakeAdmin(seed: Record<string, Row[]>, opts: FakeOptions = {}) {
         st.filters.push((r) => (r[c] ?? null) !== v),
         api
       ),
+      in: (c: string, vs: unknown[]) => (st.filters.push((r) => vs.includes(r[c])), api),
+      neq: (c: string, v: unknown) => (st.filters.push((r) => r[c] !== v), api),
       gt: (c: string, v: any) => (st.filters.push((r) => r[c] > v), api),
       lt: (c: string, v: any) => (st.filters.push((r) => r[c] < v), api),
       order: (c: string, o: { ascending?: boolean; nullsFirst?: boolean } = {}) => (

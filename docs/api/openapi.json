@@ -929,6 +929,15 @@
                         },
                         "billingPastDue": {
                           "type": "boolean"
+                        },
+                        "appStoreBilled": {
+                          "type": "boolean"
+                        },
+                        "appStorePastDue": {
+                          "type": "boolean"
+                        },
+                        "webPlanAlsoBilled": {
+                          "type": "boolean"
                         }
                       },
                       "required": [
@@ -2470,6 +2479,28 @@
                     },
                     "name": {
                       "type": "string"
+                    },
+                    "appStoreBilled": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "properties": {
+                        "productId": {
+                          "type": "string"
+                        },
+                        "accessEndsAt": {
+                          "type": "string"
+                        },
+                        "autoRenew": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "productId",
+                        "accessEndsAt",
+                        "autoRenew"
+                      ]
                     }
                   },
                   "required": [
@@ -2636,6 +2667,28 @@
                                 "kind"
                               ]
                             }
+                          ]
+                        },
+                        "appStoreBilled": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "productId": {
+                              "type": "string"
+                            },
+                            "accessEndsAt": {
+                              "type": "string"
+                            },
+                            "autoRenew": {
+                              "type": "boolean"
+                            }
+                          },
+                          "required": [
+                            "productId",
+                            "accessEndsAt",
+                            "autoRenew"
                           ]
                         }
                       },
@@ -18765,6 +18818,9 @@
                     "hasBillingAccount": {
                       "type": "boolean"
                     },
+                    "appStoreBilled": {
+                      "type": "boolean"
+                    },
                     "manageUrl": {
                       "type": "string"
                     },
@@ -18797,6 +18853,9 @@
                         },
                         "inForce": {
                           "type": "boolean"
+                        },
+                        "webPlanParked": {
+                          "type": "boolean"
                         }
                       },
                       "required": [
@@ -18806,7 +18865,8 @@
                         "autoRenew",
                         "nextProductId",
                         "sandbox",
-                        "inForce"
+                        "inForce",
+                        "webPlanParked"
                       ]
                     }
                   },
@@ -18815,8 +18875,7 @@
                     "status",
                     "currentPeriodEnd",
                     "hasBillingAccount",
-                    "manageUrl",
-                    "appStore"
+                    "manageUrl"
                   ]
                 }
               }
@@ -19230,6 +19289,28 @@
                           "guardianEmail"
                         ]
                       }
+                    },
+                    "appStoreSubscription": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "properties": {
+                        "productId": {
+                          "type": "string"
+                        },
+                        "accessEndsAt": {
+                          "type": "string"
+                        },
+                        "autoRenew": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "productId",
+                        "accessEndsAt",
+                        "autoRenew"
+                      ]
                     }
                   },
                   "required": [
@@ -19676,6 +19757,9 @@
                         },
                         "inForce": {
                           "type": "boolean"
+                        },
+                        "webPlanParked": {
+                          "type": "boolean"
                         }
                       },
                       "required": [
@@ -19685,7 +19769,8 @@
                         "autoRenew",
                         "nextProductId",
                         "sandbox",
-                        "inForce"
+                        "inForce",
+                        "webPlanParked"
                       ]
                     }
                   },
@@ -19707,8 +19792,7 @@
                     "organizationName",
                     "promoLabel",
                     "promoPercentOff",
-                    "manageUrl",
-                    "appStore"
+                    "manageUrl"
                   ]
                 }
               }

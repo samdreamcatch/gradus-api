@@ -234,6 +234,16 @@ function DeleteAccountDialog({
           </AlertDialogDescription>
         </AlertDialogHeader>
 
+        {impact?.appStoreSubscription ? (
+          <div className="space-y-1 rounded-md border border-divider bg-elevated p-3">
+            <p className="text-sm font-bold text-text-primary">Your plan is billed through Apple</p>
+            <p className="text-xs text-text-secondary">
+              Deleting your account doesn't cancel it, and Apple keeps billing until you do. Cancel
+              first: open Settings on your iPhone, tap your name, then Subscriptions.
+            </p>
+          </div>
+        ) : null}
+
         {minors.length > 0 ? (
           <div className="space-y-3 rounded-md border border-divider bg-elevated p-3">
             <p className="text-xs text-text-secondary">

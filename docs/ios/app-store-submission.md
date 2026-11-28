@@ -192,12 +192,12 @@ All three must be tested on the TestFlight build against production before submi
 
 > 1. Gradus is a coaching service for coaches, parents, and athletes. Coach and Team subscriptions are purchased on our website; the app unlocks subscriptions bought there and has no purchase flow. The app is offered on the United States storefront only, where the Guidelines allow a link to our website to buy or manage a plan.
 
-Paste the new description and note 1 only with the version that sells in the app. **Demo accounts for that review:** a coach and a parent with **no** plan, as well as the coach with full access (§7 table); otherwise the reviewer cannot reach the paywall. The coach must also **not** be founding (a founding coach is offered Coach Pro only, and until 2026-12-01 the server re-stamps every unpaid onboarded coach as founding), and the parent must be the primary parent of an athlete. The demo tool gains both accounts in IAP3.
+Paste the new description and note 1 only with the version that sells in the app. **Demo accounts for that review:** a coach and a parent with **no** plan, as well as the coach with full access (§7 table); otherwise the reviewer cannot reach the paywall. The coach must also **not** be founding (a founding coach is offered Coach Pro only, and until 2026-12-01 the server re-stamps every unpaid onboarded coach as founding), and the parent must be the primary parent of an athlete. Admin → Membership → Demo accounts with **No plan** on creates this set (IAP3); the usual set without it.
 
 | Role | Username | Notes |
 | --- | --- | --- |
-| Coach, no plan | *created by the demo tool (IAP3)* | Reaches the coach paywall |
-| Parent, no plan | *created by the demo tool (IAP3)* | Reaches the Team paywall |
+| Coach, no plan | *demo tool, No plan on* | Reaches the coach paywall |
+| Parent, no plan | *the same run* | Primary parent of the demo athlete; reaches the Team paywall |
 
 ---
 

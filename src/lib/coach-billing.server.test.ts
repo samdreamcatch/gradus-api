@@ -67,6 +67,9 @@ const profile: CoachProfileDTO = {
   trialNeedsCard: false,
   subscriptionEnvironment: "live",
   billingPastDue: false,
+  appStoreBilled: false,
+  appStorePastDue: false,
+  webPlanAlsoBilled: false,
 };
 
 describe("toCoachBilling", () => {

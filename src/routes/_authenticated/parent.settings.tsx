@@ -397,6 +397,25 @@ function PlanSection() {
           ? `Renews ${periodEnd}.`
           : "Up to 3 parents or guardians per athlete.";
 
+  if (status?.appStoreBilled) {
+    return (
+      <>
+        <ParentPlanCard
+          label="Team plan"
+          description={
+            raw === "past_due"
+              ? "Apple couldn't renew your plan. Update your payment method in your Apple Account."
+              : `Billed through Apple${periodEnd ? ` · renews or ends ${periodEnd}` : ""}.`
+          }
+          status={raw === "past_due" ? tag : { label: "Apple", tone: "accent" as const }}
+        />
+        <p className="px-1 text-sm text-text-secondary">
+          To change or cancel it, open Settings on your iPhone, tap your name, then Subscriptions.
+        </p>
+      </>
+    );
+  }
+
   return (
     <>
       <ParentPlanCard label="Team plan" description={description} status={tag} />

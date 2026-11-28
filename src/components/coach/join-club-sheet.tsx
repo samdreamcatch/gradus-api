@@ -28,9 +28,17 @@ type Props = {
   hasPaidSubscription: boolean;
   /** "month" | "year" | null — shapes the copy for annual vs monthly. */
   paidInterval: "month" | "year" | null;
+  /** Billed through Apple (PRD #70): Gradus can't cancel it, so say so instead. */
+  appStoreBilled?: boolean;
 };
 
-export function JoinClubSheet({ open, onOpenChange, hasPaidSubscription, paidInterval }: Props) {
+export function JoinClubSheet({
+  open,
+  onOpenChange,
+  hasPaidSubscription,
+  paidInterval,
+  appStoreBilled = false,
+}: Props) {
   const vv = useVisualViewport();
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
@@ -53,6 +61,7 @@ export function JoinClubSheet({ open, onOpenChange, hasPaidSubscription, paidInt
           <JoinClubBody
             hasPaidSubscription={hasPaidSubscription}
             paidInterval={paidInterval}
+            appStoreBilled={appStoreBilled}
             onClose={() => onOpenChange(false)}
           />
         ) : null}
@@ -64,10 +73,12 @@ export function JoinClubSheet({ open, onOpenChange, hasPaidSubscription, paidInt
 function JoinClubBody({
   hasPaidSubscription,
   paidInterval,
+  appStoreBilled,
   onClose,
 }: {
   hasPaidSubscription: boolean;
   paidInterval: "month" | "year" | null;
+  appStoreBilled: boolean;
   onClose: () => void;
 }) {
   const qc = useQueryClient();
@@ -137,6 +148,15 @@ function JoinClubBody({
         default:
           toast.success(`Joined ${res.name}.`);
       }
+      if (res.appStoreBilled?.autoRenew) {
+        toast(
+          `Your club covers you now. Cancel your Apple subscription so you aren't charged again.`,
+          {
+            description: "Open Settings on your iPhone, tap your name, then Subscriptions.",
+            duration: 12_000,
+          },
+        );
+      }
       qc.invalidateQueries();
       onClose();
     } catch (err) {
@@ -146,7 +166,9 @@ function JoinClubBody({
     }
   };
 
-  const cancellationNote = hasPaidSubscription
+  const cancellationNote = appStoreBilled
+    ? "Your plan is billed through Apple, and Gradus can't cancel it. After joining, cancel it in Settings on your iPhone (your name, then Subscriptions) so you aren't charged again."
+    : hasPaidSubscription
     ? paidInterval === "year"
       ? "Your annual individual billing plan will be canceled immediately and you'll be refunded for the unused months."
       : paidInterval === "month"

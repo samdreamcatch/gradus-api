@@ -142,6 +142,18 @@ function PaymentIssueBanner() {
   // Server-verified against Stripe; additionally scoped to this build's
   // Stripe environment so test-mode data can't warn on the live app.
   if (!data.profile.billingPastDue) return null;
+  // Apple's failed payment is fixed in the Apple Account, never the Stripe portal (PRD #70).
+  if (data.profile.appStorePastDue) {
+    return (
+      <div className="w-full border-b border-destructive/40 bg-destructive/10 px-4 py-2 text-sm text-destructive">
+        <div className="mx-auto flex max-w-3xl items-center gap-2">
+          <AlertTriangle className="size-4 shrink-0" />
+          Apple couldn&rsquo;t renew your plan. Update your payment method in your Apple Account
+          (Settings on your iPhone, your name, then Payment).
+        </div>
+      </div>
+    );
+  }
   if (data.profile.subscriptionEnvironment !== currentStripeEnv()) return null;
 
   const openPortal = async () => {

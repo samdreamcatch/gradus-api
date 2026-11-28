@@ -33,4 +33,5 @@ export const appStorePlanSchema = z.object({
   nextProductId: z.string().nullable(),
   sandbox: z.boolean(),
   inForce: z.boolean(),
+  webPlanParked: z.boolean(),
 }) as unknown as z.ZodType<AppStorePlanDTO>;

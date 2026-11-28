@@ -615,6 +615,33 @@ function PaywallPage() {
     );
   }
 
+  // Billed through Apple (PRD #70): a plan bought here would charge twice.
+  if (data?.profile.appStoreBilled) {
+    return (
+      <div className="flex min-h-dvh items-center justify-center px-4 py-12">
+        <div className="flex max-w-md flex-col items-center text-center">
+          <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-accent/15 text-accent-ink">
+            <Sparkles className="h-6 w-6" />
+          </div>
+          <h1 className="font-display text-h2 text-text-primary">
+            Your plan is billed through Apple
+          </h1>
+          <p className="mt-2 text-sm text-text-secondary">
+            To change or cancel it, open Settings on your iPhone, tap your name, then Subscriptions.
+          </p>
+          <Button
+            className="mt-6"
+            onClick={() =>
+              navigate({ to: onboardedAt ? "/coach/roster" : "/coach/onboarding", replace: true })
+            }
+          >
+            Back to workspace
+          </Button>
+        </div>
+      </div>
+    );
+  }
+
   const proPromoMonths = promo.status === "valid" ? (promo.durationInMonths ?? 0) : 0;
   // Founding coaches get a one-time Pro trial (no card, no promo needed).
   const foundingProTrialAvailable =

@@ -861,6 +861,8 @@ export interface AppStorePlanDTO {
   sandbox: boolean;
   /** Access comes from this plan; false when a web plan is the one in force. */
   inForce: boolean;
+  /** A web plan is paid as well and waits to take over: the web must still let them cancel it. */
+  webPlanParked: boolean;
 }
 
 /**
@@ -868,6 +870,33 @@ export interface AppStorePlanDTO {
  * when there is none, including before the migration is applied (so a billing
  * read can never fail because of it).
  */
+/**
+ * The rows that can stand for a plan this person has: a Sandbox row on an
+ * account it never unlocks (§6.8 C) is dropped, so no guard, notice or
+ * screen treats a free TestFlight purchase on a real account as a paid plan.
+ * Reads the profile only when a Sandbox row is there.
+ */
+export async function rowsThatCount(
+  admin: Admin,
+  userId: string,
+  role: Role,
+  rows: AppStoreRow[],
+  env: NodeJS.ProcessEnv = process.env,
+): Promise<AppStoreRow[]> {
+  if (!rows.some((r) => r.environment === "Sandbox")) return rows;
+  let profile: { is_test?: boolean | null } = {};
+  if ((env.APPLE_IAP_ACCEPT_SANDBOX ?? "").trim() !== "true") {
+    const res = await admin
+      .from(ROLE_TABLE[role])
+      .select("is_test")
+      .eq("user_id", userId)
+      .maybeSingle();
+    if (res.error) dbError(res.error);
+    profile = (res.data as { is_test?: boolean | null } | null) ?? {};
+  }
+  return sandboxUnlocks(profile, env) ? rows : rows.filter((r) => r.environment !== "Sandbox");
+}
+
 export async function appStorePlan(
   admin: Admin,
   userId: string,
@@ -880,8 +909,13 @@ export async function appStorePlan(
       console.error("[app-store] plan read failed", res.error);
     return null;
   }
-  const rows = ((res.data ?? []) as AppStoreRow[]).filter((r) =>
-    kind === "team" ? r.plan === "team" : isCoachPlan(r.plan),
+  const rows = await rowsThatCount(
+    admin,
+    userId,
+    kind === "team" ? "parent" : "coach",
+    ((res.data ?? []) as AppStoreRow[]).filter((r) =>
+      kind === "team" ? r.plan === "team" : isCoachPlan(r.plan),
+    ),
   );
   const row =
     pickLive(rows, now) ?? rows.find((r) => appStoreStatus(r, now) === "billing_retry") ?? null;
@@ -898,5 +932,6 @@ export async function appStorePlan(
         : null,
     sandbox: row.environment === "Sandbox",
     inForce: row.projected,
+    webPlanParked: row.projected && !!row.displaced_web,
   };
 }

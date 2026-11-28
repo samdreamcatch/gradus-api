@@ -28,5 +28,6 @@ export const coachBillingSchema = z.object({
   promoLabel: z.string().nullable(),
   promoPercentOff: z.number(),
   manageUrl: z.string(),
-  appStore: appStorePlanSchema.nullable(),
+  // Optional so an app built against this contract still reads a server from before PRD #70.
+  appStore: appStorePlanSchema.nullable().optional(),
 }) satisfies z.ZodType<CoachBillingDTO>;

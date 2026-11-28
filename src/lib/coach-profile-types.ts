@@ -49,6 +49,12 @@ export interface CoachProfileDTO {
    * mode leftovers, and free (founding / club-covered) coaches never set it.
    */
   billingPastDue: boolean;
+  /** Apple bills the plan in force (PRD #70): the web has nothing to manage or sell. */
+  appStoreBilled?: boolean;
+  /** `billingPastDue` is Apple's (grace or billing retry): fixed in the Apple Account, not here. */
+  appStorePastDue?: boolean;
+  /** A web plan is charged too while Apple's is in force: the web still lets them cancel it. */
+  webPlanAlsoBilled?: boolean;
 }
 
 export interface CoachLevelDTO {

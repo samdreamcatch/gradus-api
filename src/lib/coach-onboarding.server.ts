@@ -73,7 +73,11 @@ export async function ensureCoachProfile(ctx: CoachContext) {
     // subscription id — they're mid-checkout or in an incomplete state
     // and the sync path owns their entitlement.
     const hasStripeSub = Boolean(existing.data.stripe_subscription_id);
+    // The App Review coach must reach the paywall (PRD #70; the demo tool's "no plan" option).
+    const reviewWithoutPlan =
+      (ctx.userMetadata as { iap_review?: unknown } | null)?.iap_review === true;
     const needsFoundingStamp =
+      !reviewWithoutPlan &&
       isFoundingCoachWindowOpen() &&
       existing.data.onboarded_at &&
       !existing.data.organization_id &&
@@ -156,7 +160,14 @@ export async function getCoachProfile(ctx: CoachContext): Promise<CoachProfileRe
       .maybeSingle();
   };
 
-  const [levels, org, promo] = await Promise.all([
+  // Who bills (PRD #70): read beside the other reads, and only for a coach who
+  // may pay at all, so a free or club coach pays nothing for it.
+  const askWhoBills =
+    profile.entitlement === "paid" ||
+    ["trialing", "past_due", "unpaid"].includes(
+      (profile.subscription_status as string | null) ?? "",
+    );
+  const [levels, org, promo, applePlan] = await Promise.all([
     supabase
       .from("coach_levels")
       .select("sport, level_key, practice_hours_per_week")
@@ -169,6 +180,7 @@ export async function getCoachProfile(ctx: CoachContext): Promise<CoachProfileRe
           .maybeSingle()
       : Promise.resolve({ data: null, error: null } as const),
     promoLookup(),
+    askWhoBills ? appStorePlan(admin, ctx.userId, "coach") : Promise.resolve(null),
   ]);
   if (levels.error) dbError(levels.error);
   if (org.error) dbError(org.error);
@@ -201,7 +213,8 @@ export async function getCoachProfile(ctx: CoachContext): Promise<CoachProfileRe
   const subscriptionTier = (profile.subscription_tier as "coach" | "coach_pro" | null) ?? null;
   const tierResult = await admin.rpc("coach_effective_tier", { _coach_id: profile.id });
   if (tierResult.error) dbError(tierResult.error);
-  const effectiveTier: CoachEffectiveTier = tierResult.data === "club" ? "club" : tierResult.data === "coach_pro" ? "coach_pro" : "coach";
+  const effectiveTier: CoachEffectiveTier =
+    tierResult.data === "club" ? "club" : tierResult.data === "coach_pro" ? "coach_pro" : "coach";
   const effectiveEntitlement = effectiveCoachEntitlement({
     entitlement: personalEntitlement,
     tier: effectiveTier,
@@ -212,16 +225,13 @@ export async function getCoachProfile(ctx: CoachContext): Promise<CoachProfileRe
 
   // Legacy card-free trials: only hit Stripe when the coach is actually
   // trialing, so the common case stays a pure DB read.
-  // Apple bills an App Store plan (PRD #70): no card on file here to miss, and
-  // its failed payment is Apple's to confirm. Read only for the two states
-  // that ask, so the common case stays one query.
-  const askWhoBills = ["trialing", "past_due", "unpaid"].includes(
-    (profile.subscription_status as string | null) ?? "",
-  );
-  const applePlan = askWhoBills ? await appStorePlan(admin, ctx.userId, "coach") : null;
 
   let trialNeedsCard = false;
-  if (profile.subscription_status === "trialing" && profile.stripe_customer_id && !applePlan?.inForce) {
+  if (
+    profile.subscription_status === "trialing" &&
+    profile.stripe_customer_id &&
+    !applePlan?.inForce
+  ) {
     try {
       const { createStripeClient } = await import("@/lib/stripe.server");
       const env = (profile.subscription_environment as "sandbox" | "live") ?? "sandbox";
@@ -297,6 +307,10 @@ export async function getCoachProfile(ctx: CoachContext): Promise<CoachProfileRe
       trialNeedsCard,
       subscriptionEnvironment,
       billingPastDue,
+      appStoreBilled:
+        !!applePlan?.inForce && ["active", "trialing", "grace"].includes(applePlan.status),
+      appStorePastDue: billingPastDue && (appleGrace || appleRetry),
+      webPlanAlsoBilled: !!applePlan?.webPlanParked,
     },
     levels: (levels.data ?? []).map((r) => ({
       sport: r.sport,

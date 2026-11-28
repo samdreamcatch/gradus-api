@@ -322,3 +322,22 @@ export async function deleteAccountForUser(
 
   return { role, athletesDeleted, athletesTransferred };
 }
+
+/** A plan Apple bills that is still live and renewing (PRD #70, §6.8 B 10); null otherwise. */
+export async function renewingAppStorePlan(userId: string) {
+  return renewingAppStorePlanFor(supabaseAdmin, userId);
+}
+
+export async function renewingAppStorePlanFor(
+  admin: typeof supabaseAdmin,
+  userId: string,
+): Promise<{ productId: string; accessEndsAt: string; autoRenew: boolean } | null> {
+  const { chargingAppStorePlan } = await import("./app-store-guards.server");
+  for (const kind of ["coach", "team"] as const) {
+    const plan = await chargingAppStorePlan(admin, userId, kind);
+    if (plan?.autoRenew) {
+      return { productId: plan.productId, accessEndsAt: plan.accessEndsAt, autoRenew: true };
+    }
+  }
+  return null;
+}

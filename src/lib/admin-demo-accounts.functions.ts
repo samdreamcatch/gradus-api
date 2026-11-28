@@ -61,6 +61,11 @@ function genCode(len = 8): string {
 }
 
 export const demoAccountsInput = z.object({
+  /**
+   * In-App Purchase review (PRD #70): the coach has no plan and is not a
+   * founding coach, so the reviewer reaches the paywall.
+   */
+  noPlan: z.boolean().optional(),
   coachEmail: z.string().trim().email(),
   parentEmail: z.string().trim().email(),
   // Same rule as the login page and the iOS sign-in (no dots), so the demo
@@ -433,6 +438,8 @@ export const adminSeedDemoAccounts = createServerFn({ method: "POST" })
         family_name: DEMO_PEOPLE.coach.lastName,
         full_name: `${DEMO_PEOPLE.coach.firstName} ${DEMO_PEOPLE.coach.lastName}`,
         demo_account: true,
+        // Keeps the founding backfill (coach-onboarding.server.ts) off this coach.
+        ...(data.noPlan ? { iap_review: true } : {}),
       },
     });
     if (coachUser.error || !coachUser.data?.user) {
@@ -446,8 +453,8 @@ export const adminSeedDemoAccounts = createServerFn({ method: "POST" })
         first_name: DEMO_PEOPLE.coach.firstName,
         last_name: DEMO_PEOPLE.coach.lastName,
         onboarded_at: nowIso,
-        entitlement: "promo_free",
-        founding_coach: true,
+        entitlement: data.noPlan ? "pending" : "promo_free",
+        founding_coach: !data.noPlan,
         is_test: true,
       })
       .select("id")

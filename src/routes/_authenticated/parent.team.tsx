@@ -156,7 +156,10 @@ function ParentTeamPage() {
   }
 
   const planActive = status.data?.active ?? false;
+  // Billed through Apple (PRD #70): no plans to buy or billing to open here.
+  const appStoreBilled = status.data?.appStoreBilled ?? false;
   const price = PRICE_MAP[interval];
+
 
   return (
     <>
@@ -190,8 +193,15 @@ function ParentTeamPage() {
           </div>
         )}
 
-        {/* Plan cards */}
-        <div className="mt-5 flex w-full flex-col gap-3">
+        {appStoreBilled && (
+          <p className="mt-5 w-full rounded-xl border border-divider bg-card px-4 py-3 text-center text-sm text-text-secondary">
+            Your Team plan is billed through Apple. To change or cancel it, open Settings on your
+            iPhone, tap your name, then Subscriptions.
+          </p>
+        )}
+
+        {/* Plan cards: nothing to buy or manage here for an Apple-billed plan. */}
+        <div className={cn("mt-5 flex w-full flex-col gap-3", appStoreBilled && "hidden")}>
           {/* Single parent */}
           <div
             className={cn(

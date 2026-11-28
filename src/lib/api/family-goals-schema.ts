@@ -70,11 +70,13 @@ export const teamPlanStatusSchema = z.object({
   status: z.string().nullable(),
   currentPeriodEnd: z.string().nullable(),
   hasBillingAccount: z.boolean(),
+  // Optional so an app built against this contract still reads a server from before PRD #70.
+  appStoreBilled: z.boolean().optional(),
 }) satisfies z.ZodType<TeamPlanStatusDTO>;
 
 /** The web's Team page, where billing is managed (PRD §6.8 rule 3: shown only on the US storefront). */
 export const parentTeamPlanResponseSchema = teamPlanStatusSchema.extend({
   manageUrl: z.string(),
   /** The Team plan Apple bills, live or in billing retry (PRD #70); null when there is none. */
-  appStore: appStorePlanSchema.nullable(),
+  appStore: appStorePlanSchema.nullable().optional(),
 });

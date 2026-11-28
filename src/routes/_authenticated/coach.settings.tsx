@@ -365,6 +365,10 @@ function formatShortDate(iso: string | null): string | null {
   return d.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
 }
 
+/** Where an Apple-billed plan is managed (PRD #70); the web never sells over it. */
+const APP_STORE_BILLED_HINT =
+  "To change or cancel it, open Settings on your iPhone, tap your name, then Subscriptions.";
+
 function PlanSection({
   profile,
 }: {
@@ -383,6 +387,8 @@ function PlanSection({
     trialNeedsCard: boolean;
     billingPastDue: boolean;
     freeAccessUntil?: string | null;
+    appStoreBilled?: boolean;
+    webPlanAlsoBilled?: boolean;
   };
 }) {
   const navigate = useNavigate();
@@ -444,6 +450,52 @@ function PlanSection({
         description="Club plan · your club covers your subscription."
         extras={promoRow ? <SettingsList>{promoRow}</SettingsList> : null}
       />
+    );
+  }
+
+  // Billed through Apple (PRD #70): nothing to manage or change here.
+  if (profile.entitlement === "paid" && profile.subscriptionTier && profile.appStoreBilled) {
+    const periodEnd = formatShortDate(profile.currentPeriodEnd);
+    return (
+      <>
+        <PlanSummaryCard
+          icon={<CreditCard className="size-4" />}
+          label={TIER_LABEL[profile.subscriptionTier]}
+          description={
+            profile.billingPastDue
+              ? "Apple couldn't renew your plan. Update your payment method in your Apple Account."
+              : periodEnd
+                ? `Billed through Apple · ${profile.subscriptionStatus === "trialing" ? "trial ends" : "renews or ends"} ${periodEnd}.`
+                : "Billed through Apple."
+          }
+          status={
+            profile.billingPastDue
+              ? { label: "Payment failed", tone: "destructive" as const }
+              : { label: "Apple", tone: "accent" as const }
+          }
+        />
+        <p className="mt-3 text-sm text-text-secondary">{APP_STORE_BILLED_HINT}</p>
+        <SettingsList className="mt-3">
+          {profile.webPlanAlsoBilled && (
+            <SettingsButtonRow
+              icon={<CreditCard className="size-4" />}
+              label={openingPortal ? "Opening billing portal…" : "Cancel your web plan"}
+              description="You also pay for a plan on the web. Cancel it here so you're only charged once."
+              tone="accent"
+              onClick={() => void openPortal()}
+              disabled={openingPortal || !profile.hasStripeCustomer}
+            />
+          )}
+          {joinClubRow}
+        </SettingsList>
+        <JoinClubSheet
+          open={joinOpen}
+          onOpenChange={setJoinOpen}
+          hasPaidSubscription={false}
+          paidInterval={null}
+          appStoreBilled
+        />
+      </>
     );
   }
 

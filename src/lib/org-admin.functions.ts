@@ -203,10 +203,20 @@ export const removeCoachFromOrg = createServerFn({ method: "POST" })
 
     // Detach, grant the 90-day free window, and stash WELCOME_BACK so the
     // paywall pre-applies the discount if they upgrade.
-    const { applyClubExitGrace } = await import("./club-exit.server");
-    const { freeUntil } = await applyClubExitGrace(supabaseAdmin as any, coach.data.id, {
-      existingPromoCode: coach.data.promo_code ?? null,
-    });
+    // Paying Apple: that plan takes over, with no free days (PRD #70, §6.8 B 8).
+    const { liveAppStorePlan } = await import("./app-store-guards.server");
+    const paysApple =
+      !!coach.data.user_id && !!(await liveAppStorePlan(supabaseAdmin, coach.data.user_id, "coach"));
+    let freeUntil: string | null = null;
+    if (paysApple) {
+      const { leaveClubForAppStorePlan } = await import("./orgs.server");
+      await leaveClubForAppStorePlan(supabaseAdmin, coach.data.id, coach.data.user_id as string);
+    } else {
+      const { applyClubExitGrace } = await import("./club-exit.server");
+      ({ freeUntil } = await applyClubExitGrace(supabaseAdmin as any, coach.data.id, {
+        existingPromoCode: coach.data.promo_code ?? null,
+      }));
+    }
 
     // Let them know — best-effort, never blocks the removal.
     try {
@@ -221,7 +231,8 @@ export const removeCoachFromOrg = createServerFn({ method: "POST" })
           .maybeSingle(),
       ]);
       const email = userRes?.user?.email;
-      if (email) {
+      // A coach paying Apple keeps that plan and gets no free days to announce.
+      if (email && freeUntil) {
         const { sendClubRemovalNotice } = await import("./club-emails.server");
         await sendClubRemovalNotice({
           to: email,

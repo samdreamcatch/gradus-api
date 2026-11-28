@@ -54,7 +54,7 @@ export type CoachBillingDTO = {
   promoPercentOff: number;
   manageUrl: string;
   /** The plan Apple bills, live or in billing retry (PRD #70); null when there is none. */
-  appStore: AppStorePlanDTO | null;
+  appStore?: AppStorePlanDTO | null;
 };
 
 /** The billing fields of a coach profile, plus the web's manage link. */

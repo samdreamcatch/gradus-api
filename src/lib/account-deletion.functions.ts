@@ -22,8 +22,14 @@ export { DELETE_CONFIRM_PHRASE, deleteAccountInput };
 export const getDeletionImpact = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => {
-    const { listOrphanedMinors } = await import("@/lib/account-deletion.server");
-    return { minors: await listOrphanedMinors(context.userId) };
+    const { listOrphanedMinors, renewingAppStorePlan } = await import(
+      "@/lib/account-deletion.server"
+    );
+    const [minors, appStoreSubscription] = await Promise.all([
+      listOrphanedMinors(context.userId),
+      renewingAppStorePlan(context.userId),
+    ]);
+    return { minors, appStoreSubscription };
   });
 
 /**

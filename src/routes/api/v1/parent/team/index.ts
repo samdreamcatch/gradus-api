@@ -24,9 +24,10 @@ export const Route = createFileRoute("/api/v1/parent/team/")({
       output: parentTeamPlanResponseSchema,
       handler: async ({ ctx }) => {
         const { userId, supabase, admin } = requireContext(ctx);
+        const appStoreRead = appStorePlan(admin, userId, "team");
         const [status, appStore] = await Promise.all([
-          getTeamPlanStatus({ userId, supabase }),
-          appStorePlan(admin, userId, "team"),
+          getTeamPlanStatus({ userId, supabase, appStore: appStoreRead }),
+          appStoreRead,
         ]);
         return { ...status, manageUrl: MANAGE_URL, appStore };
       },
