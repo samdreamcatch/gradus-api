@@ -203,24 +203,25 @@ export const removeCoachFromOrg = createServerFn({ method: "POST" })
 
     // Detach, grant the 90-day free window, and stash WELCOME_BACK so the
     // paywall pre-applies the discount if they upgrade.
-    // Paying Apple: that plan takes over, with no free days (PRD #70, §6.8 B 8).
-    // A plan already cancelled ends soon, so it gets the free days like anyone else.
-    const { liveAppStorePlan, settleAppStorePlan } = await import("./app-store-guards.server");
-    const applePlan = coach.data.user_id
-      ? await liveAppStorePlan(supabaseAdmin, coach.data.user_id, "coach")
+    // Paying a store (Apple or Google Play): that plan takes over, with no free
+    // days (§6.8 B 8). A plan already cancelled ends soon, so it gets the free
+    // days like anyone else.
+    const { liveStorePlan, settleStorePlans } = await import("./app-store-guards.server");
+    const storePlan = coach.data.user_id
+      ? await liveStorePlan(supabaseAdmin, coach.data.user_id, "coach")
       : null;
-    const paysApple = !!applePlan?.autoRenew;
+    const paysStore = !!storePlan?.autoRenew;
     let freeUntil: string | null = null;
-    if (paysApple) {
-      const { leaveClubForAppStorePlan } = await import("./orgs.server");
-      await leaveClubForAppStorePlan(supabaseAdmin, coach.data.id, coach.data.user_id as string);
+    if (paysStore) {
+      const { leaveClubForStorePlan } = await import("./orgs.server");
+      await leaveClubForStorePlan(supabaseAdmin, coach.data.id, coach.data.user_id as string);
     } else {
       const { applyClubExitGrace } = await import("./club-exit.server");
       ({ freeUntil } = await applyClubExitGrace(supabaseAdmin as any, coach.data.id, {
         existingPromoCode: coach.data.promo_code ?? null,
       }));
-      // A cancelled Apple plan still in force stays on the profile until it ends.
-      if (applePlan) await settleAppStorePlan(supabaseAdmin, coach.data.user_id);
+      // A cancelled store plan still in force stays on the profile until it ends.
+      if (storePlan) await settleStorePlans(supabaseAdmin, coach.data.user_id);
     }
 
     // Let them know — best-effort, never blocks the removal.
@@ -236,17 +237,20 @@ export const removeCoachFromOrg = createServerFn({ method: "POST" })
           .maybeSingle(),
       ]);
       const email = userRes?.user?.email;
-      // A coach paying Apple keeps that plan: told so, with no free days.
-      if (email && (freeUntil || paysApple)) {
+      // A coach paying a store keeps that plan: told so, with no free days.
+      if (email && (freeUntil || paysStore)) {
         const { sendClubRemovalNotice } = await import("./club-emails.server");
-        const { appStorePurchasesEnabled } = await import("./app-store-products");
+        const { storesSelling } = await import("./app-store-guards.server");
+        const selling = storesSelling();
         await sendClubRemovalNotice({
           to: email,
           firstName: coach.data.first_name ?? null,
           orgName: org.data?.name ?? "your club",
           freeUntilIso: freeUntil,
-          appleBilled: paysApple,
-          appSells: appStorePurchasesEnabled(),
+          appleBilled: paysStore && storePlan?.store === "apple",
+          playBilled: paysStore && storePlan?.store === "google_play",
+          appSells: selling.apple || selling.play,
+          storesSelling: selling,
         });
       }
     } catch (e) {

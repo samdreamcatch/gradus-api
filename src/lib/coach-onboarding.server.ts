@@ -22,6 +22,7 @@ import {
 } from "./coach-profile-types";
 import { getSport } from "./coach-sports";
 import { appStorePlan } from "./app-store-subscriptions.server";
+import { playPlan } from "./play-subscriptions.server";
 import { effectiveCoachEntitlement } from "./club-access";
 
 type Client = SupabaseClient<Database>;
@@ -180,7 +181,7 @@ export async function getCoachProfile(ctx: CoachContext): Promise<CoachProfileRe
     ["trialing", "past_due", "unpaid"].includes(
       (profile.subscription_status as string | null) ?? "",
     );
-  const [levels, org, promo, applePlan] = await Promise.all([
+  const [levels, org, promo, applePlan, googlePlan] = await Promise.all([
     supabase
       .from("coach_levels")
       .select("sport, level_key, practice_hours_per_week")
@@ -194,6 +195,7 @@ export async function getCoachProfile(ctx: CoachContext): Promise<CoachProfileRe
       : Promise.resolve({ data: null, error: null } as const),
     promoLookup(),
     askWhoBills ? appStorePlan(admin, ctx.userId, "coach") : Promise.resolve(null),
+    askWhoBills ? playPlan(admin, ctx.userId, "coach") : Promise.resolve(null),
   ]);
   if (levels.error) dbError(levels.error);
   if (org.error) dbError(org.error);
@@ -274,11 +276,20 @@ export async function getCoachProfile(ctx: CoachContext): Promise<CoachProfileRe
     applePlan?.status === "billing_retry" &&
     profile.subscription_status === "unpaid" &&
     !profile.subscription_tier;
-  let billingPastDue = owesMoney && (appleGrace || appleRetry);
+  // Google Play's grace and account hold read the same way (Android PRD §6.8 B 7).
+  const playGrace = googlePlan?.status === "grace" && googlePlan.inForce;
+  const playHold =
+    (googlePlan?.status === "on_hold" || googlePlan?.status === "paused") &&
+    googlePlan.autoRenew &&
+    profile.subscription_status === "unpaid" &&
+    !profile.subscription_tier;
+  let billingPastDue = owesMoney && (appleGrace || appleRetry || playGrace || playHold);
   if (
     owesMoney &&
     !applePlan?.inForce &&
     !appleRetry &&
+    !googlePlan?.inForce &&
+    !playHold &&
     (profile.subscription_status === "past_due" || profile.subscription_status === "unpaid") &&
     profile.stripe_subscription_id &&
     subscriptionEnvironment
@@ -324,7 +335,10 @@ export async function getCoachProfile(ctx: CoachContext): Promise<CoachProfileRe
       appStoreBilled:
         !!applePlan?.inForce && ["active", "trialing", "grace"].includes(applePlan.status),
       appStorePastDue: billingPastDue && (appleGrace || appleRetry),
-      webPlanAlsoBilled: !!applePlan?.webPlanParked,
+      webPlanAlsoBilled: !!applePlan?.webPlanParked || !!googlePlan?.webPlanParked,
+      playBilled:
+        !!googlePlan?.inForce && ["active", "trialing", "grace"].includes(googlePlan.status),
+      playPastDue: billingPastDue && (playGrace || playHold),
     },
     levels: (levels.data ?? []).map((r) => ({
       sport: r.sport,

@@ -7,7 +7,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { StripeEnv } from "@/lib/stripe.server";
 import { inBackground } from "./background";
 import { notifyUsers, parentUserId } from "./push-notify.server";
-import { settleAppStorePlan, stripeMayWrite } from "./app-store-guards.server";
+import { settleStorePlans, storeMayWrite } from "./app-store-guards.server";
 
 type Client = SupabaseClient<any, any, any>;
 
@@ -97,7 +97,7 @@ export async function syncParentSubscription(
   const live = ["active", "trialing", "past_due"].includes(subscription.status);
   if (
     userId &&
-    !(await stripeMayWrite(supabase as never, userId, "parent", {
+    !(await storeMayWrite(supabase as never, userId, "parent", {
       live,
       environment: env,
       columns: {
@@ -132,7 +132,7 @@ export async function syncParentSubscription(
     .eq("id", parentId);
   if (error) console.error("[team] parent subscription sync failed", error);
   else if (changed) await pushTeamPlanChanged(supabase, parentId);
-  await settleAppStorePlan(supabase as never, userId);
+  await settleStorePlans(supabase as never, userId);
 }
 
 export async function markParentSubscriptionDeleted(
@@ -144,7 +144,7 @@ export async function markParentSubscriptionDeleted(
   const userId = await parentUserId(supabase, parentId);
   if (
     userId &&
-    !(await stripeMayWrite(supabase as never, userId, "parent", {
+    !(await storeMayWrite(supabase as never, userId, "parent", {
       live: false,
       environment: "live",
       columns: {
@@ -163,5 +163,5 @@ export async function markParentSubscriptionDeleted(
     .eq("id", parentId);
   if (error) console.error("[team] parent subscription delete failed", error);
   else await pushTeamPlanChanged(supabase, parentId);
-  await settleAppStorePlan(supabase as never, userId);
+  await settleStorePlans(supabase as never, userId);
 }

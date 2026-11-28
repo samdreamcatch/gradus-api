@@ -35,7 +35,8 @@ export function deleteMyAccountRoute(
     path: "/api/v1/me",
     operationId: "deleteMyAccount",
     auth: "user",
-    summary: "Permanently delete the caller's account (body: confirmPhrase, minorChoices)",
+    summary:
+      "Permanently delete the caller's account (body: confirmPhrase, minorChoices, stopPlayRenewal)",
     input: deleteAccountInput,
     output: deleteAccountResultSchema,
     rateLimit: { windowSeconds: 3600, max: 5 },
@@ -49,7 +50,9 @@ export function deleteMyAccountRoute(
         });
       }
       const email = claims?.email ?? null;
-      const result = await deps.deleteAccount(userId, email, "self", input.minorChoices);
+      const result = await deps.deleteAccount(userId, email, "self", input.minorChoices, {
+        stopPlayRenewal: input.stopPlayRenewal === true,
+      });
       return { ok: true as const, ...result };
     },
   };

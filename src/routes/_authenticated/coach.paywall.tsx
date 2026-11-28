@@ -26,7 +26,7 @@ import {
 } from "@/lib/coach-checkout.functions";
 import { validatePromoCode } from "@/lib/promo-codes.functions";
 import { getWebCheckoutState } from "@/lib/web-checkout.functions";
-import { APP_STORE_URL } from "@/components/app-store-badges";
+import { storeSubscribeLinks, storesSellingSentence } from "@/components/app-store-badges";
 import { getStripe, getStripeEnvironment } from "@/lib/stripe";
 import { PaymentTestModeBanner } from "@/components/PaymentTestModeBanner";
 import { supabase } from "@/integrations/supabase/client";
@@ -335,9 +335,13 @@ function PaywallPage() {
     !!data?.profile.hasStripeCustomer &&
     ["active", "trialing", "past_due"].includes(subscriptionStatus ?? "");
 
-  // New plans are bought in the iPhone app while it sells (2026-11-27); a
-  // live web plan still switches tiers here.
+  // New plans are bought in the app(s) that sell (2026-11-27); a live web plan
+  // still switches tiers here.
   const webCheckoutClosed = Boolean(webCheckoutState.data?.closed) && !hasActiveSub;
+  const storesSelling = {
+    apple: Boolean(webCheckoutState.data?.apple),
+    play: Boolean(webCheckoutState.data?.play),
+  };
 
   const switchTier = useCallback(
     async (tier: Tier) => {
@@ -627,8 +631,9 @@ function PaywallPage() {
     );
   }
 
-  // Billed through Apple (PRD #70): a plan bought here would charge twice.
-  if (data?.profile.appStoreBilled) {
+  // Billed through Apple or Google Play (PRD #70; Android PRD §6.8): a plan bought here would charge twice.
+  if (data?.profile.appStoreBilled || data?.profile.playBilled) {
+    const viaPlay = data.profile.playBilled && !data.profile.appStoreBilled;
     return (
       <div className="flex min-h-dvh items-center justify-center px-4 py-12">
         <div className="flex max-w-md flex-col items-center text-center">
@@ -636,10 +641,12 @@ function PaywallPage() {
             <Sparkles className="h-6 w-6" />
           </div>
           <h1 className="font-display text-h2 text-text-primary">
-            Your plan is billed through Apple
+            Your plan is billed through {viaPlay ? "Google Play" : "Apple"}
           </h1>
           <p className="mt-2 text-sm text-text-secondary">
-            To change or cancel it, open Settings on your iPhone, tap your name, then Subscriptions.
+            {viaPlay
+              ? "To change or cancel it, open the Play Store app, tap your profile picture, then Payments & subscriptions, then Subscriptions."
+              : "To change or cancel it, open Settings on your iPhone, tap your name, then Subscriptions."}
           </p>
           <Button
             className="mt-6"
@@ -684,7 +691,7 @@ function PaywallPage() {
           {isEntitled && !webCheckoutClosed
             ? "Change tier or apply a promo."
             : webCheckoutClosed
-              ? "Plans are sold in the Gradus iPhone app."
+              ? storesSellingSentence(storesSelling)
               : "Pick a plan to get started. Cancel anytime."}
         </p>
 
@@ -910,11 +917,13 @@ function PaywallPage() {
                     {loading && selectedTier === tier ? "Switching…" : "Switch to free Coach"}
                   </Button>
                 ) : webCheckoutClosed ? (
-                  <Button asChild className="mt-4 w-full text-xs sm:text-sm">
-                    <a href={APP_STORE_URL} target="_blank" rel="noopener noreferrer">
-                      Subscribe in the iPhone app
-                    </a>
-                  </Button>
+                  storeSubscribeLinks(storesSelling).map((l) => (
+                    <Button key={l.href} asChild className="mt-4 w-full text-xs sm:text-sm">
+                      <a href={l.href} target="_blank" rel="noopener noreferrer">
+                        {l.label}
+                      </a>
+                    </Button>
+                  ))
                 ) : (
                   <Button
                     type="button"

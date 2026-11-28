@@ -19,7 +19,7 @@ import {
 import { CoachVisibilitySection } from "@/components/parent/coach-visibility-toggles";
 import { openExternal } from "@/lib/browser-actions";
 import { getWebCheckoutState } from "@/lib/web-checkout.functions";
-import { APP_STORE_URL } from "@/components/app-store-badges";
+import { storeSubscribeLinks, storesSellingSentence } from "@/components/app-store-badges";
 
 type Interval = "month" | "year";
 
@@ -161,11 +161,17 @@ function ParentTeamPage() {
   }
 
   const planActive = status.data?.active ?? false;
-  // Billed through Apple (PRD #70): no plans to buy or billing to open here.
+  // Billed through Apple or Google Play (PRD #70; Android PRD §6.8): no plans to buy or billing to open here.
   const appStoreBilled = status.data?.appStoreBilled ?? false;
+  const playBilled = (status.data?.playBilled ?? false) && !appStoreBilled;
+  const storeBilled = appStoreBilled || playBilled;
   const price = PRICE_MAP[interval];
-  // New plans are bought in the iPhone app while it sells (2026-11-27).
+  // New plans are bought in the app(s) that sell (2026-11-27).
   const webCheckoutClosed = Boolean(webCheckoutState.data?.closed);
+  const storesSelling = {
+    apple: Boolean(webCheckoutState.data?.apple),
+    play: Boolean(webCheckoutState.data?.play),
+  };
 
   return (
     <>
@@ -205,9 +211,16 @@ function ParentTeamPage() {
             iPhone, tap your name, then Subscriptions.
           </p>
         )}
+        {playBilled && (
+          <p className="mt-5 w-full rounded-xl border border-divider bg-card px-4 py-3 text-center text-sm text-text-secondary">
+            Your Team plan is billed through Google Play. To change or cancel it, open the Play
+            Store app, tap your profile picture, then Payments &amp; subscriptions, then
+            Subscriptions.
+          </p>
+        )}
 
-        {/* Plan cards: nothing to buy or manage here for an Apple-billed plan. */}
-        <div className={cn("mt-5 flex w-full flex-col gap-3", appStoreBilled && "hidden")}>
+        {/* Plan cards: nothing to buy or manage here for a store-billed plan. */}
+        <div className={cn("mt-5 flex w-full flex-col gap-3", storeBilled && "hidden")}>
           {/* Single parent */}
           <div
             className={cn(
@@ -319,13 +332,15 @@ function ParentTeamPage() {
               </Button>
             ) : webCheckoutClosed ? (
               <>
-                <Button asChild className="mt-4 w-full text-xs sm:text-sm">
-                  <a href={APP_STORE_URL} target="_blank" rel="noopener noreferrer">
-                    Subscribe in the iPhone app
-                  </a>
-                </Button>
+                {storeSubscribeLinks(storesSelling).map((l) => (
+                  <Button key={l.href} asChild className="mt-4 w-full text-xs sm:text-sm">
+                    <a href={l.href} target="_blank" rel="noopener noreferrer">
+                      {l.label}
+                    </a>
+                  </Button>
+                ))}
                 <p className="mt-2 text-center text-[11px] text-text-tertiary">
-                  Team is sold in the Gradus iPhone app.
+                  {storesSellingSentence(storesSelling, "Team is")}
                 </p>
               </>
             ) : (

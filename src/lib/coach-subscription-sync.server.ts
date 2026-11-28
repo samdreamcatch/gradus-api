@@ -4,9 +4,9 @@ import type { StripeEnv } from "@/lib/stripe.server";
 import { inBackground } from "./background";
 import { notifyUsers } from "./push-notify.server";
 import {
-  appStorePlanHoldingColumns,
-  settleAppStorePlan,
-  stripeMayWrite,
+  settleStorePlans,
+  storeMayWrite,
+  storePlanHoldingColumns,
 } from "./app-store-guards.server";
 
 /** Silent push so the app refreshes `/me` after Stripe changed the entitlement (PRD §6.6). */
@@ -83,19 +83,19 @@ export async function syncCoachSubscription(
   const currentEnt = (existing as any)?.entitlement as string | undefined;
   const currentSubId = (existing as any)?.stripe_subscription_id as string | undefined;
   const foundingCoach = Boolean((existing as any)?.founding_coach);
-  // While an App Store plan holds the columns they show Apple's plan; the web
-  // plan to compare with is the one parked beside it (PRD #70, §6.8 B 8).
-  const { rows: appRows, held: appleHeld } = await appStorePlanHoldingColumns(
+  // While a store plan (Apple or Google Play) holds the columns they show that
+  // plan; the web plan to compare with is the one parked beside it (§6.8 B 8).
+  const { rows: storeRows, held: storeHeld } = await storePlanHoldingColumns(
     supabase,
     userId,
     "coach",
   );
-  const parked = appleHeld?.displaced_web ?? null;
+  const parked = storeHeld?.displaced_web ?? null;
   const currentStatus = (
-    appleHeld ? (parked?.subscription_status ?? null) : (existing as any)?.subscription_status
+    storeHeld ? (parked?.subscription_status ?? null) : (existing as any)?.subscription_status
   ) as string | undefined;
   const currentTier = (
-    appleHeld ? (parked?.subscription_tier ?? null) : (existing as any)?.subscription_tier
+    storeHeld ? (parked?.subscription_tier ?? null) : (existing as any)?.subscription_tier
   ) as string | undefined;
   const currentIsActive = isActive(currentStatus);
   const incomingIsActive = isActive(subscription.status);
@@ -117,20 +117,20 @@ export async function syncCoachSubscription(
   //    coach who upgrades to Coach Pro must not be left on 'promo_free'.
   //  - Only preserve club_covered / promo_free when the incoming
   //    subscription is not active (e.g. incomplete, canceled races).
-  // A live App Store plan that outranks this one keeps the columns; the web
-  // plan's state waits on its row (PRD #70, §6.8 B 8).
+  // A live store plan that outranks this one keeps the columns; the web
+  // plan's state waits on its row (§6.8 B 8).
   if (
-    !(await stripeMayWrite(
+    !(await storeMayWrite(
       supabase,
       userId,
       "coach",
       { live: incomingIsActive, environment: env, columns },
       new Date(),
-      appRows,
+      storeRows,
     ))
   ) {
     // The web plan's own columns: the projection never writes these, and the
-    // parked plan is read back by them when Apple's ends.
+    // parked plan is read back by them when the store plan ends.
     const ids = await supabase
       .from("coach_profiles")
       .update({
@@ -177,7 +177,7 @@ export async function syncCoachSubscription(
   if (nextEnt !== currentEnt || writtenTier !== (currentTier ?? null)) {
     await pushEntitlementChanged(supabase, userId);
   }
-  await settleAppStorePlan(supabase, userId);
+  await settleStorePlans(supabase, userId);
 }
 
 export async function markCoachSubscriptionDeleted(
@@ -197,7 +197,7 @@ export async function markCoachSubscriptionDeleted(
   const currentSubId = (existing as any)?.stripe_subscription_id as string | undefined;
   if (currentSubId && currentSubId !== subscription.id) return;
   if (
-    !(await stripeMayWrite(supabase, userId, "coach", {
+    !(await storeMayWrite(supabase, userId, "coach", {
       live: false,
       environment: "live",
       columns: coachPlanColumns(subscription),
@@ -233,5 +233,5 @@ export async function markCoachSubscriptionDeleted(
   if (!preserve && currentEnt !== (backToFounding ? "promo_free" : "pending")) {
     await pushEntitlementChanged(supabase, userId);
   }
-  await settleAppStorePlan(supabase, userId);
+  await settleStorePlans(supabase, userId);
 }

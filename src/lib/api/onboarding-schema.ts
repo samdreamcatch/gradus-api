@@ -53,6 +53,9 @@ export const coachProfileSchema = z.object({
   appStoreBilled: z.boolean().optional(),
   appStorePastDue: z.boolean().optional(),
   webPlanAlsoBilled: z.boolean().optional(),
+  // Google Play's twins (Android PRD §6.8); optional for the same reason.
+  playBilled: z.boolean().optional(),
+  playPastDue: z.boolean().optional(),
 }) satisfies z.ZodType<CoachProfileDTO>;
 
 export const coachLevelSchema = z.object({
@@ -171,6 +174,11 @@ export const claimOrganizationResultSchema = z.object({
     .object({ productId: z.string(), accessEndsAt: z.string(), autoRenew: z.boolean() })
     .nullable()
     .optional(),
+  /** A Google Play plan still billing; the app asks the coach to cancel it in Google Play (Android PRD §6.8 B 10). */
+  playBilled: z
+    .object({ productId: z.string(), accessEndsAt: z.string(), autoRenew: z.boolean() })
+    .nullable()
+    .optional(),
 });
 
 export const subscriptionOutcomeSchema = z.union([
@@ -193,6 +201,11 @@ export const joinOrganizationResultSchema = z.union([
     subscriptionOutcome: subscriptionOutcomeSchema,
     /** An Apple plan still billing; the app asks the coach to cancel it (PRD #70). */
     appStoreBilled: z
+      .object({ productId: z.string(), accessEndsAt: z.string(), autoRenew: z.boolean() })
+      .nullable()
+      .optional(),
+    /** A Google Play plan still billing; the app asks the coach to cancel it in Google Play. */
+    playBilled: z
       .object({ productId: z.string(), accessEndsAt: z.string(), autoRenew: z.boolean() })
       .nullable()
       .optional(),

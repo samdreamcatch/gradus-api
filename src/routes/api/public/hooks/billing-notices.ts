@@ -51,24 +51,25 @@ export const Route = createFileRoute("/api/public/hooks/billing-notices")({
           return Response.json({ error: error.message }, { status: 500 });
         }
 
-        // Apple sends its own renewal notices for App Store trials (PRD #70).
+        // Apple and Google send their own renewal notices for store trials
+        // (PRD #70; Android PRD §6.8 H): a Stripe-only email skips store plans.
         const ids = (coaches ?? []).map((c) => c.user_id as string);
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        const apple = ids.length
-          ? await (admin as any)
-              .from("app_store_subscriptions")
-              .select("user_id")
-              .in("user_id", ids)
-              .in("plan", ["coach", "coach_pro"])
-              .eq("projected", true)
-          : { data: [] };
-        const appleBilled = new Set(
-          ((apple.data ?? []) as { user_id: string }[]).map((r) => r.user_id),
-        );
+        const storeBilled = new Set<string>();
+        for (const table of ["app_store_subscriptions", "play_subscriptions"]) {
+          if (!ids.length) break;
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          const res = await (admin as any)
+            .from(table)
+            .select("user_id")
+            .in("user_id", ids)
+            .in("plan", ["coach", "coach_pro"])
+            .eq("projected", true);
+          for (const r of (res.data ?? []) as { user_id: string }[]) storeBilled.add(r.user_id);
+        }
 
         let sent = 0;
         for (const coach of coaches ?? []) {
-          if (coach.is_test || appleBilled.has(coach.user_id as string)) continue;
+          if (coach.is_test || storeBilled.has(coach.user_id as string)) continue;
           const trialEnd = coach.trial_ends_at as string;
           const messageId = await sendBillingNotice(admin, {
             userId: coach.user_id as string,

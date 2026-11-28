@@ -53,8 +53,12 @@ export interface CoachProfileDTO {
   appStoreBilled?: boolean;
   /** `billingPastDue` is Apple's (grace or billing retry): fixed in the Apple Account, not here. */
   appStorePastDue?: boolean;
-  /** A web plan is charged too while Apple's is in force: the web still lets them cancel it. */
+  /** A web plan is charged too while a store plan is in force: the web still lets them cancel it. */
   webPlanAlsoBilled?: boolean;
+  /** Google Play bills the plan in force (Android PRD §6.8): the web has nothing to manage or sell. */
+  playBilled?: boolean;
+  /** `billingPastDue` is Google Play's (grace or account hold): fixed in Google Play, not here. */
+  playPastDue?: boolean;
 }
 
 export interface CoachLevelDTO {

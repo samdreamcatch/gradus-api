@@ -17,8 +17,9 @@ import { ApiError } from "./api/errors";
 import { applyClubExitGrace } from "./club-exit.server";
 import {
   chargingAppStorePlan,
-  liveAppStorePlan,
-  settleAppStorePlan,
+  chargingPlayPlanFor,
+  liveStorePlan,
+  settleStorePlans,
 } from "./app-store-guards.server";
 
 async function appStoreBilledFor(admin: Admin, userId: string): Promise<AppStoreBilledDTO | null> {
@@ -26,6 +27,22 @@ async function appStoreBilledFor(admin: Admin, userId: string): Promise<AppStore
   return plan
     ? { productId: plan.productId, accessEndsAt: plan.accessEndsAt, autoRenew: plan.autoRenew }
     : null;
+}
+
+/** A Google Play plan still charging the coach; the app asks them to cancel it in Google Play (Android PRD §6.8 B 10). */
+async function playBilledFor(admin: Admin, userId: string): Promise<AppStoreBilledDTO | null> {
+  const plan = await chargingPlayPlanFor(admin, userId, "coach");
+  return plan
+    ? { productId: plan.productId, accessEndsAt: plan.accessEndsAt, autoRenew: plan.autoRenew }
+    : null;
+}
+
+async function storeBilledFor(admin: Admin, userId: string) {
+  const [appStoreBilled, playBilled] = await Promise.all([
+    appStoreBilledFor(admin, userId),
+    playBilledFor(admin, userId),
+  ]);
+  return { appStoreBilled, playBilled };
 }
 import { dbError } from "./db-error";
 
@@ -78,8 +95,7 @@ export async function getOrganizationByInviteCode(admin: Admin, code: string): P
 }
 
 export type OrgCodeVerification =
-  | { ok: false; reason: "unknown" | "inactive" | "mismatch" }
-  | { ok: true; name: string };
+  { ok: false; reason: "unknown" | "inactive" | "mismatch" } | { ok: true; name: string };
 
 /**
  * `verifyOrgCodeForOrg`: the code must unlock the org the coach picked, so
@@ -231,6 +247,7 @@ export async function claimOrganizationInviteCode(
   organizationId: string;
   name: string;
   appStoreBilled?: AppStoreBilledDTO | null;
+  playBilled?: AppStoreBilledDTO | null;
 }> {
   const row = await lookupInviteCode(ctx.admin, code);
   if (!row || !row.active) throw unprocessable("That code isn't recognized.");
@@ -246,11 +263,11 @@ export async function claimOrganizationInviteCode(
   if (!coach.data) throw unprocessable("Coach profile missing.");
 
   await stampClubMembership(ctx.admin, coach.data.id, org.id);
-  await settleAppStorePlan(ctx.admin, ctx.userId);
+  await settleStorePlans(ctx.admin, ctx.userId);
   return {
     organizationId: org.id,
     name: org.name,
-    appStoreBilled: await appStoreBilledFor(ctx.admin, ctx.userId),
+    ...(await storeBilledFor(ctx.admin, ctx.userId)),
   };
 }
 
@@ -271,6 +288,8 @@ export type JoinOrganizationResult =
       name: string;
       subscriptionOutcome: SubscriptionOutcome;
       appStoreBilled?: AppStoreBilledDTO | null;
+      /** A Google Play plan still charging; the app asks the coach to cancel it in Google Play. */
+      playBilled?: AppStoreBilledDTO | null;
     }
   | { ok: false; error: string };
 
@@ -316,7 +335,7 @@ export async function joinOrganization(
       organizationId: org.id,
       name: org.name,
       subscriptionOutcome: { kind: "already_joined" },
-      appStoreBilled: await appStoreBilledFor(admin, userId),
+      ...(await storeBilledFor(admin, userId)),
     };
   }
 
@@ -418,18 +437,18 @@ export async function joinOrganization(
     }
   }
 
-  // 4. Stamp the coach's sync cursor and flip to club_covered. An Apple plan
+  // 4. Stamp the coach's sync cursor and flip to club_covered. A store plan
   // never holds this up: the club covers the coach at once, and the app asks
-  // them to cancel with Apple (PRD #70, §6.8 B 10).
+  // them to cancel with Apple or Google Play (§6.8 B 10).
   await stampClubMembership(admin, coach.data.id, org.id);
-  await settleAppStorePlan(admin, userId);
+  await settleStorePlans(admin, userId);
 
   return {
     ok: true,
     organizationId: org.id,
     name: org.name,
     subscriptionOutcome,
-    appStoreBilled: await appStoreBilledFor(admin, userId),
+    ...(await storeBilledFor(admin, userId)),
   };
 }
 
@@ -456,11 +475,12 @@ export async function clearOrganizationLink(
     return { ok: true as const, welcomeBackGranted: false };
   }
 
-  // Paying Apple: the plan takes over at once, with no free days to outlast it (§6.8 B 8).
-  // A plan already cancelled ends soon, so it gets the free days like anyone else.
-  const applePlan = await liveAppStorePlan(admin, userId, "coach");
-  if (applePlan?.autoRenew) {
-    await leaveClubForAppStorePlan(admin, coach.data.id, userId);
+  // Paying a store (Apple or Google Play): the plan takes over at once, with no
+  // free days to outlast it (§6.8 B 8). A plan already cancelled ends soon, so
+  // it gets the free days like anyone else.
+  const storePlan = await liveStorePlan(admin, userId, "coach");
+  if (storePlan?.autoRenew) {
+    await leaveClubForStorePlan(admin, coach.data.id, userId);
     return { ok: true as const, welcomeBackGranted: false };
   }
 
@@ -470,17 +490,18 @@ export async function clearOrganizationLink(
     existingPromoCode: coach.data.promo_code ?? null,
     hasStripeCustomer: Boolean(coach.data.stripe_customer_id),
   });
-  if (applePlan) await settleAppStorePlan(admin, userId);
+  if (storePlan) await settleStorePlans(admin, userId);
   return { ok: true as const, welcomeBackGranted };
 }
 
 /**
- * A club coach paying Apple leaves the club (PRD #70, §6.8 B 8): the Apple
- * plan takes over, with none of the 90 free days a club exit otherwise gives.
- * The seat trigger (`sync_coach_club_seat`) grants those days on any exit, so
- * they are taken back here, then the Apple plan is put on the profile.
+ * A club coach paying a store (Apple or Google Play) leaves the club (§6.8
+ * B 8): the store plan takes over, with none of the 90 free days a club exit
+ * otherwise gives. The seat trigger (`sync_coach_club_seat`) grants those
+ * days on any exit, so they are taken back here, then the plan is put on the
+ * profile.
  */
-export async function leaveClubForAppStorePlan(admin: Admin, coachId: string, userId: string) {
+export async function leaveClubForStorePlan(admin: Admin, coachId: string, userId: string) {
   const left = await admin
     .from("coach_profiles")
     .update({ organization_id: null })
@@ -488,10 +509,13 @@ export async function leaveClubForAppStorePlan(admin: Admin, coachId: string, us
   if (left.error) dbError(left.error);
   const undo = await admin
     .from("coach_profiles")
-    // "paid", not "pending": the Apple plan was just found live, so a settle
+    // "paid", not "pending": the store plan was just found live, so a settle
     // that fails here still leaves the coach their access until the sweep.
     .update({ entitlement: "paid", free_access_until: null })
     .eq("id", coachId);
   if (undo.error) dbError(undo.error);
-  await settleAppStorePlan(admin, userId);
+  await settleStorePlans(admin, userId);
 }
+
+/** PR #323's name for `leaveClubForStorePlan`. */
+export const leaveClubForAppStorePlan = leaveClubForStorePlan;

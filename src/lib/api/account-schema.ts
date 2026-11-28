@@ -23,6 +23,14 @@ export const deletionImpactSchema = z.object({
     .object({ productId: z.string(), accessEndsAt: z.string(), autoRenew: z.boolean() })
     .nullable()
     .optional(),
+  /**
+   * A plan Google Play still bills (Android PRD §6.8 B 10): deleting does not
+   * cancel it unless the person says so (`stopPlayRenewal` on DELETE /me).
+   */
+  playSubscription: z
+    .object({ productId: z.string(), accessEndsAt: z.string(), autoRenew: z.boolean() })
+    .nullable()
+    .optional(),
 });
 
 export const deleteAccountResultSchema = z.object({

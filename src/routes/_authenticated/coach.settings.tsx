@@ -267,13 +267,11 @@ function SportsDisclosure({
           <Label className="mb-2 block text-xs">Sports you coach</Label>
           <SportMultiselect
             customSports={[]}
-            selected={sports.map(
-              (k): SelectedSport => ({
-                key: k,
-                label: sportDisplayLabel(k),
-                custom: false,
-              }),
-            )}
+            selected={sports.map((k): SelectedSport => ({
+              key: k,
+              label: sportDisplayLabel(k),
+              custom: false,
+            }))}
             onToggle={(s) => toggleSport(s.key as SportKey)}
             onRequestSport={async (label) => {
               await sendSportRequest({ data: { sport: label, source: "coach_settings" } });
@@ -368,6 +366,9 @@ function formatShortDate(iso: string | null): string | null {
 /** Where an Apple-billed plan is managed (PRD #70); the web never sells over it. */
 const APP_STORE_BILLED_HINT =
   "To change or cancel it, open Settings on your iPhone, tap your name, then Subscriptions.";
+/** Where a Google Play-billed plan is managed (Android PRD §6.8); the web never sells over it. */
+const PLAY_BILLED_HINT =
+  "To change or cancel it, open the Play Store app, tap your profile picture, then Payments & subscriptions, then Subscriptions.";
 
 function PlanSection({
   profile,
@@ -389,6 +390,7 @@ function PlanSection({
     freeAccessUntil?: string | null;
     appStoreBilled?: boolean;
     webPlanAlsoBilled?: boolean;
+    playBilled?: boolean;
   };
 }) {
   const navigate = useNavigate();
@@ -453,9 +455,18 @@ function PlanSection({
     );
   }
 
-  // Billed through Apple (PRD #70): nothing to manage or change here.
-  if (profile.entitlement === "paid" && profile.subscriptionTier && profile.appStoreBilled) {
+  // Billed through Apple or Google Play (PRD #70; Android PRD §6.8): nothing to manage or change here.
+  if (
+    profile.entitlement === "paid" &&
+    profile.subscriptionTier &&
+    (profile.appStoreBilled || profile.playBilled)
+  ) {
     const periodEnd = formatShortDate(profile.currentPeriodEnd);
+    const store = profile.playBilled && !profile.appStoreBilled ? "Google Play" : "Apple";
+    const failed =
+      store === "Apple"
+        ? "Apple couldn't renew your plan. Update your payment method in your Apple Account."
+        : "Payment failed. Fix your payment method in Google Play.";
     return (
       <>
         <PlanSummaryCard
@@ -463,18 +474,20 @@ function PlanSection({
           label={TIER_LABEL[profile.subscriptionTier]}
           description={
             profile.billingPastDue
-              ? "Apple couldn't renew your plan. Update your payment method in your Apple Account."
+              ? failed
               : periodEnd
-                ? `Billed through Apple · ${profile.subscriptionStatus === "trialing" ? "trial ends" : "renews or ends"} ${periodEnd}.`
-                : "Billed through Apple."
+                ? `Billed through ${store} · ${profile.subscriptionStatus === "trialing" ? "trial ends" : "renews or ends"} ${periodEnd}.`
+                : `Billed through ${store}.`
           }
           status={
             profile.billingPastDue
               ? { label: "Payment failed", tone: "destructive" as const }
-              : { label: "Apple", tone: "accent" as const }
+              : { label: store, tone: "accent" as const }
           }
         />
-        <p className="mt-3 text-sm text-text-secondary">{APP_STORE_BILLED_HINT}</p>
+        <p className="mt-3 text-sm text-text-secondary">
+          {store === "Apple" ? APP_STORE_BILLED_HINT : PLAY_BILLED_HINT}
+        </p>
         <SettingsList className="mt-3">
           {profile.webPlanAlsoBilled && (
             <SettingsButtonRow
@@ -493,7 +506,8 @@ function PlanSection({
           onOpenChange={setJoinOpen}
           hasPaidSubscription={false}
           paidInterval={null}
-          appStoreBilled
+          appStoreBilled={store === "Apple"}
+          playBilled={store === "Google Play"}
         />
       </>
     );

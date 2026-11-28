@@ -29,8 +29,13 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/integrations/supabase/types";
 import type { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { ApiError } from "./api/errors";
-import { APP_STORE_BILLED_CODE, APP_STORE_BILLED_MESSAGE } from "./app-store-guards.server";
-import { appStorePlan } from "./app-store-subscriptions.server";
+import {
+  APP_STORE_BILLED_CODE,
+  APP_STORE_BILLED_MESSAGE,
+  PLAY_BILLED_CODE,
+  PLAY_BILLED_MESSAGE,
+  liveStorePlan,
+} from "./app-store-guards.server";
 import { dbError } from "./db-error";
 import { getStripeEnvironment } from "./stripe-env";
 import { type StripeEnv, createStripeClient, getStripeErrorMessage } from "./stripe.server";
@@ -106,6 +111,8 @@ const nothingToRestore = (message: string) =>
   new ApiError({ code: "nothing_to_restore", status: 409, message });
 const appStoreBilled = () =>
   new ApiError({ code: APP_STORE_BILLED_CODE, status: 409, message: APP_STORE_BILLED_MESSAGE });
+const playBilled = () =>
+  new ApiError({ code: PLAY_BILLED_CODE, status: 409, message: PLAY_BILLED_MESSAGE });
 const stripeError = (message: string) =>
   new ApiError({ code: "stripe_error", status: 502, message });
 
@@ -223,11 +230,9 @@ export async function restoreFoundingCoachTier(
   if (!profile) throw wrongRole(COACH_PROFILE_NOT_FOUND);
   if (!profile.founding_coach) throw notFoundingCoach(NOT_FOUNDING_COACH);
   if (profile.organization_id) throw clubCovered(CLUB_COVERED);
-  // Gradus can't cancel an Apple plan; the free Coach plan returns when it ends (§6.8 B 10).
-  const apple = await appStorePlan(ctx.admin, ctx.userId, "coach");
-  if (apple?.inForce && ["active", "trialing", "grace"].includes(apple.status)) {
-    throw appStoreBilled();
-  }
+  // Gradus doesn't cancel a store plan; the free Coach plan returns when it ends (§6.8 B 10).
+  const store = await liveStorePlan(ctx.admin, ctx.userId, "coach");
+  if (store?.inForce) throw store.store === "apple" ? appStoreBilled() : playBilled();
   if (opts.apiContract && profile.entitlement !== "paid") {
     throw nothingToRestore(NOTHING_TO_RESTORE);
   }

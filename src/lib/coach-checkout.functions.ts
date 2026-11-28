@@ -46,7 +46,7 @@ export const startCoachCheckout = createServerFn({ method: "POST" })
       const stripe = createStripeClient(env);
       const { userId, supabase } = context;
       const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-      // Billed through Apple: a second plan here would charge twice (PRD #70, §6.8 B 4).
+      // Billed through a store: a second plan here would charge twice (§6.8 B 4).
       const { webCheckoutRefusal } = await import("@/lib/app-store-guards.server");
       const refusal = await webCheckoutRefusal(supabaseAdmin, userId, "coach");
       if (refusal) return { error: refusal };
@@ -396,14 +396,11 @@ export const changeCoachSubscription = createServerFn({ method: "POST" })
   .handler(async ({ data, context }): Promise<ChangeSubscriptionResult> => {
     const { userId, supabase } = context;
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    // Only the plan in force is Apple's to change; a web plan kept beside an
-    // Apple plan stays the coach's to change here (PRD #70, §6.8 B 4).
-    const { APP_STORE_BILLED_MESSAGE } = await import("@/lib/app-store-guards.server");
-    const { appStorePlan } = await import("@/lib/app-store-subscriptions.server");
-    const apple = await appStorePlan(supabaseAdmin, userId, "coach");
-    if (apple?.inForce && ["active", "trialing", "grace"].includes(apple.status)) {
-      return { error: APP_STORE_BILLED_MESSAGE };
-    }
+    // Only the plan in force is the store's to change; a web plan kept beside
+    // an Apple or Google Play plan stays the coach's to change here (§6.8 B 4).
+    const { liveStorePlan, storeBilledMessage } = await import("@/lib/app-store-guards.server");
+    const store = await liveStorePlan(supabaseAdmin, userId, "coach");
+    if (store?.inForce) return { error: storeBilledMessage(store) };
     const { data: profile } = await supabase
       .from("coach_profiles")
       .select("stripe_customer_id, stripe_subscription_id, subscription_environment")

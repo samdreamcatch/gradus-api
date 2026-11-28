@@ -108,7 +108,7 @@ export async function sendClubCoachInvite(params: {
 
 /**
  * Tell a coach their club seat ended: how long they stay free and where to
- * subscribe after, or, billed through Apple, that their plan carries on.
+ * subscribe after, or, billed through Apple or Google Play, that their plan carries on.
  * Never throws.
  */
 export async function sendClubRemovalNotice(params: {
@@ -117,7 +117,11 @@ export async function sendClubRemovalNotice(params: {
   orgName: string;
   freeUntilIso: string | null;
   appleBilled?: boolean;
+  /** Billed through Google Play: the plan carries on, nothing to buy (Android PRD §6.8 H). */
+  playBilled?: boolean;
   appSells?: boolean;
+  /** Which apps sell, for the wording while plans are sold only in the apps. */
+  storesSelling?: { apple: boolean; play: boolean };
 }): Promise<void> {
   try {
     const copyOverrides = await fetchOverridesFor("club-removal");
@@ -127,13 +131,20 @@ export async function sendClubRemovalNotice(params: {
           day: "numeric",
         })
       : "";
-    const variant = params.appleBilled ? "apple" : params.appSells ? "app" : "web";
-    if (variant !== "apple" && !freeUntil) return;
+    const variant = params.appleBilled
+      ? "apple"
+      : params.playBilled
+        ? "google_play"
+        : params.appSells
+          ? "app"
+          : "web";
+    if (variant !== "apple" && variant !== "google_play" && !freeUntil) return;
     const element = React.createElement(ClubRemovalEmail, {
       firstName: params.firstName ?? null,
       orgName: params.orgName,
       freeUntil,
       variant,
+      storesSelling: params.storesSelling ?? { apple: params.appSells !== false, play: false },
       billingUrl: `${SITE_URL}/coach/paywall`,
       siteUrl: SITE_URL,
       copyOverrides,

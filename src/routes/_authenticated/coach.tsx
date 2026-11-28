@@ -142,6 +142,18 @@ function PaymentIssueBanner() {
   // Server-verified against Stripe; additionally scoped to this build's
   // Stripe environment so test-mode data can't warn on the live app.
   if (!data.profile.billingPastDue) return null;
+  // Google Play's failed payment is fixed in Google Play, never the Stripe portal (Android PRD §6.8 B 7).
+  if (data.profile.playPastDue) {
+    return (
+      <div className="w-full border-b border-destructive/40 bg-destructive/10 px-4 py-2 text-sm text-destructive">
+        <div className="mx-auto flex max-w-3xl items-center gap-2">
+          <AlertTriangle className="size-4 shrink-0" />
+          Payment failed. Fix your payment method in Google Play (the Play Store app, your profile
+          picture, then Payments &amp; subscriptions).
+        </div>
+      </div>
+    );
+  }
   // Apple's failed payment is fixed in the Apple Account, never the Stripe portal (PRD #70).
   if (data.profile.appStorePastDue) {
     return (

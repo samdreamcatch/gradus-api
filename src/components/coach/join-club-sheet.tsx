@@ -30,6 +30,8 @@ type Props = {
   paidInterval: "month" | "year" | null;
   /** Billed through Apple (PRD #70): Gradus can't cancel it, so say so instead. */
   appStoreBilled?: boolean;
+  /** Billed through Google Play (Android PRD §6.8 B 10): Gradus doesn't cancel it either. */
+  playBilled?: boolean;
 };
 
 export function JoinClubSheet({
@@ -38,6 +40,7 @@ export function JoinClubSheet({
   hasPaidSubscription,
   paidInterval,
   appStoreBilled = false,
+  playBilled = false,
 }: Props) {
   const vv = useVisualViewport();
   return (
@@ -62,6 +65,7 @@ export function JoinClubSheet({
             hasPaidSubscription={hasPaidSubscription}
             paidInterval={paidInterval}
             appStoreBilled={appStoreBilled}
+            playBilled={playBilled}
             onClose={() => onOpenChange(false)}
           />
         ) : null}
@@ -74,11 +78,13 @@ function JoinClubBody({
   hasPaidSubscription,
   paidInterval,
   appStoreBilled,
+  playBilled,
   onClose,
 }: {
   hasPaidSubscription: boolean;
   paidInterval: "month" | "year" | null;
   appStoreBilled: boolean;
+  playBilled: boolean;
   onClose: () => void;
 }) {
   const qc = useQueryClient();
@@ -157,6 +163,16 @@ function JoinClubBody({
           },
         );
       }
+      if (res.playBilled?.autoRenew) {
+        toast(
+          `Your club covers you now. Cancel your Google Play subscription so you aren't charged again.`,
+          {
+            description:
+              "Open the Play Store app, tap your profile picture, then Payments & subscriptions, then Subscriptions.",
+            duration: 12_000,
+          },
+        );
+      }
       qc.invalidateQueries();
       onClose();
     } catch (err) {
@@ -168,13 +184,15 @@ function JoinClubBody({
 
   const cancellationNote = appStoreBilled
     ? "Your plan is billed through Apple, and Gradus can't cancel it. After joining, cancel it in Settings on your iPhone (your name, then Subscriptions) so you aren't charged again."
-    : hasPaidSubscription
-    ? paidInterval === "year"
-      ? "Your annual individual billing plan will be canceled immediately and you'll be refunded for the unused months."
-      : paidInterval === "month"
-        ? "Your individual billing plan will be canceled at the end of the current month — no future charges."
-        : "Your individual billing plan will be canceled automatically. Monthly plans stop renewing at the end of the current cycle; annual plans get a prorated refund for unused months."
-    : null;
+    : playBilled
+      ? "Your plan is billed through Google Play, and Gradus doesn't cancel it. After joining, cancel it in the Play Store app (your profile picture, then Payments & subscriptions, then Subscriptions) so you aren't charged again."
+      : hasPaidSubscription
+        ? paidInterval === "year"
+          ? "Your annual individual billing plan will be canceled immediately and you'll be refunded for the unused months."
+          : paidInterval === "month"
+            ? "Your individual billing plan will be canceled at the end of the current month — no future charges."
+            : "Your individual billing plan will be canceled automatically. Monthly plans stop renewing at the end of the current cycle; annual plans get a prorated refund for unused months."
+        : null;
 
   return (
     <div className="mt-4 space-y-4">

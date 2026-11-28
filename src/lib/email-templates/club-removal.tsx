@@ -36,11 +36,15 @@ export interface ClubRemovalEmailProps {
   freeUntil: string;
   /**
    * `web`: free window, then the web paywall. `app`: free window, then the
-   * iPhone app (plans are sold only there, 2026-11-27). `apple`: billed
-   * through Apple, so no free window and nothing to buy.
+   * app(s) that sell (plans are sold only there, 2026-11-27). `apple`: billed
+   * through Apple, so no free window and nothing to buy. `google_play`: the
+   * same for a plan billed through Google Play.
    */
-  variant?: "web" | "app" | "apple";
+  variant?: "web" | "app" | "apple" | "google_play";
+  /** Which apps sell, for the `app` variant's wording and button. */
+  storesSelling?: { apple: boolean; play: boolean };
   appStoreUrl?: string;
+  playStoreUrl?: string;
   billingUrl?: string;
   siteUrl?: string;
   copyOverrides?: Record<string, string>;
@@ -59,7 +63,9 @@ export const ClubRemovalEmail = ({
   orgName,
   freeUntil,
   variant = "web",
+  storesSelling = { apple: true, play: false },
   appStoreUrl = "https://apps.apple.com/us/app/gradus-training/id6816124994",
+  playStoreUrl = "https://play.google.com/store/apps/details?id=training.gradus.app",
   billingUrl = "https://gradus.training/coach/paywall",
   siteUrl = "https://gradus.training",
   copyOverrides,
@@ -72,14 +78,35 @@ export const ClubRemovalEmail = ({
     billingUrl,
     siteUrl,
   };
-  const preview = variant === "apple" ? c.previewAppleBilled : c.preview;
-  const body = variant === "apple" ? c.bodyAppleBilled : variant === "app" ? c.bodyInApp : c.body;
-  const cta =
+  const storeBilled = variant === "apple" || variant === "google_play";
+  const preview =
     variant === "apple"
-      ? null
-      : variant === "app"
-        ? { href: appStoreUrl, label: c.ctaLabelInApp }
-        : { href: billingUrl, label: c.ctaLabel };
+      ? c.previewAppleBilled
+      : variant === "google_play"
+        ? c.previewPlayBilled
+        : c.preview;
+  // While both apps sell, the Android line follows the iPhone line; the button opens the App Store.
+  const appBody =
+    storesSelling.play && !storesSelling.apple
+      ? c.bodyInAndroidApp
+      : storesSelling.play
+        ? `${c.bodyInApp} ${c.bodyInAppAndroidToo}`
+        : c.bodyInApp;
+  const body =
+    variant === "apple"
+      ? c.bodyAppleBilled
+      : variant === "google_play"
+        ? c.bodyPlayBilled
+        : variant === "app"
+          ? appBody
+          : c.body;
+  const cta = storeBilled
+    ? null
+    : variant === "app"
+      ? storesSelling.play && !storesSelling.apple
+        ? { href: playStoreUrl, label: c.ctaLabelInAndroidApp }
+        : { href: appStoreUrl, label: c.ctaLabelInApp }
+      : { href: billingUrl, label: c.ctaLabel };
 
   return (
     <Html lang="en" dir="ltr">

@@ -1425,21 +1425,32 @@ export const listAllUsers = createServerFn({ method: "POST" })
       }
       return out;
     };
-    // Plans Apple bills (PRD #70) read "… · Apple". Nothing before the migration.
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const appleRes = await (supabaseAdmin as any)
-      .from("app_store_subscriptions")
-      .select("user_id, environment, displaced_web")
-      .eq("projected", true);
-    const appleBilled = new Map<string, string>(
-      ((appleRes.error ? [] : appleRes.data) ?? []).map(
-        (r: { user_id: string; environment: string; displaced_web: unknown }) => [
-          r.user_id,
-          // "+ web": a web plan is charged too, waiting to take over.
-          `${r.environment === "Sandbox" ? "Apple sandbox" : "Apple"}${r.displaced_web ? " + web" : ""}`,
-        ],
-      ),
-    );
+    // Plans a store bills (PRD #70; Android PRD §6.8 H) read "… · Apple" or
+    // "… · Google Play". Nothing before the migrations.
+    const [appleRes, playRes] = await Promise.all([
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      (supabaseAdmin as any)
+        .from("app_store_subscriptions")
+        .select("user_id, environment, displaced_web")
+        .eq("projected", true),
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      (supabaseAdmin as any)
+        .from("play_subscriptions")
+        .select("user_id, environment, displaced_web")
+        .eq("projected", true),
+    ]);
+    type StoreBilledRow = { user_id: string; environment: string; displaced_web: unknown };
+    const appleBilled = new Map<string, string>([
+      ...((appleRes.error ? [] : appleRes.data) ?? []).map((r: StoreBilledRow) => [
+        r.user_id,
+        // "+ web": a web plan is charged too, waiting to take over.
+        `${r.environment === "Sandbox" ? "Apple sandbox" : "Apple"}${r.displaced_web ? " + web" : ""}`,
+      ]),
+      ...((playRes.error ? [] : playRes.data) ?? []).map((r: StoreBilledRow) => [
+        r.user_id,
+        `${r.environment === "Test" ? "Google Play test" : "Google Play"}${r.displaced_web ? " + web" : ""}`,
+      ]),
+    ] as [string, string][]);
     const rows: UserRow[] = authUsers.map((u) => {
       const coach = coachByUser.get(u.id);
       const parent = parentByUser.get(u.id);

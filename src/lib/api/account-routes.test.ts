@@ -105,6 +105,22 @@ describe("DELETE /api/v1/me", () => {
       athletesDeleted: 0,
       athletesTransferred: 1,
     });
-    expect(calls).toEqual([["user-1", "dana@example.com", "self", [choice]]]);
+    expect(calls).toEqual([
+      ["user-1", "dana@example.com", "self", [choice], { stopPlayRenewal: false }],
+    ]);
+  });
+  it("passes the person's yes to stop a Google Play plan from renewing (Android PRD §6.8 B 10)", async () => {
+    const { DELETE, request, calls } = setup();
+    const res = await DELETE({
+      request: request(
+        JSON.stringify({
+          confirmPhrase: "DELETE ACCOUNT",
+          minorChoices: [],
+          stopPlayRenewal: true,
+        }),
+      ),
+    });
+    expect(res.status).toBe(200);
+    expect(calls[0][4]).toEqual({ stopPlayRenewal: true });
   });
 });

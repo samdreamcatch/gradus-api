@@ -346,7 +346,7 @@
       },
       "delete": {
         "operationId": "deleteMyAccount",
-        "summary": "Permanently delete the caller's account (body: confirmPhrase, minorChoices)",
+        "summary": "Permanently delete the caller's account (body: confirmPhrase, minorChoices, stopPlayRenewal)",
         "security": [
           {
             "bearerAuth": []
@@ -385,6 +385,9 @@
                       ]
                     },
                     "default": []
+                  },
+                  "stopPlayRenewal": {
+                    "type": "boolean"
                   }
                 },
                 "required": [
@@ -1038,6 +1041,12 @@
                           "type": "boolean"
                         },
                         "webPlanAlsoBilled": {
+                          "type": "boolean"
+                        },
+                        "playBilled": {
+                          "type": "boolean"
+                        },
+                        "playPastDue": {
                           "type": "boolean"
                         }
                       },
@@ -2605,6 +2614,28 @@
                         "accessEndsAt",
                         "autoRenew"
                       ]
+                    },
+                    "playBilled": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "properties": {
+                        "productId": {
+                          "type": "string"
+                        },
+                        "accessEndsAt": {
+                          "type": "string"
+                        },
+                        "autoRenew": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "productId",
+                        "accessEndsAt",
+                        "autoRenew"
+                      ]
                     }
                   },
                   "required": [
@@ -2774,6 +2805,28 @@
                           ]
                         },
                         "appStoreBilled": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "productId": {
+                              "type": "string"
+                            },
+                            "accessEndsAt": {
+                              "type": "string"
+                            },
+                            "autoRenew": {
+                              "type": "boolean"
+                            }
+                          },
+                          "required": [
+                            "productId",
+                            "accessEndsAt",
+                            "autoRenew"
+                          ]
+                        },
+                        "playBilled": {
                           "type": [
                             "object",
                             "null"
@@ -19587,6 +19640,28 @@
                       }
                     },
                     "appStoreSubscription": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "properties": {
+                        "productId": {
+                          "type": "string"
+                        },
+                        "accessEndsAt": {
+                          "type": "string"
+                        },
+                        "autoRenew": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "productId",
+                        "accessEndsAt",
+                        "autoRenew"
+                      ]
+                    },
+                    "playSubscription": {
                       "type": [
                         "object",
                         "null"
