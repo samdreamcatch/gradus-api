@@ -33,7 +33,8 @@ function fakeAdmin(tables: Record<string, Row[]>) {
     };
     return self;
   };
-  const sessionKey = (r: Row) => `${r.user_id}|${r.activity_key}`;
+  // After migration 20261128130000 the key includes the platform (iOS by default).
+  const sessionKey = (r: Row) => `${r.user_id}|${r.activity_key}|${r.platform ?? "ios"}`;
   const admin = {
     from: (table: string) => ({
       select: () => query(table === "live_activity_sessions" ? sessions : (tables[table] ?? [])),
@@ -543,5 +544,157 @@ describe("registerLiveActivityToken", () => {
         { token: "ijklmnop", kind: "board_update" },
       ),
     ).rejects.toThrow();
+  });
+});
+
+/* -------------------------------------------------- Android (S-13) */
+
+import type { FcmConfig, FcmOutcome, FcmRequest } from "./fcm.server";
+
+const fcmConfig: FcmConfig = {
+  projectId: "gradus-test",
+  account: { clientEmail: "fcm@test", privateKeyPem: "unused" },
+};
+function fcmSpy(outcome: (req: FcmRequest) => FcmOutcome = () => ({ ok: true, name: null })) {
+  const sent: FcmRequest[] = [];
+  const sendFcm = async (_c: FcmConfig, req: FcmRequest): Promise<FcmOutcome> => {
+    sent.push(req);
+    return outcome(req);
+  };
+  return { sendFcm, sent };
+}
+const parse = (req: FcmRequest) => JSON.parse(req.data.gradus) as Record<string, any>;
+
+describe("syncBoardLiveActivities on Android (board_activity data messages)", () => {
+  const android = () => ({
+    competitions: [{ id: "c1", slug: "winter", name: "Winter Classic" }],
+    board_follows: [{ user_id: "a1", skater_name: "Greta Halvorsen", competition_slug: "winter" }],
+    live_activity_tokens: [] as Row[],
+    device_tokens: [
+      { user_id: "a1", token: "fcm-a1", platform: "android" },
+      { user_id: "a1", token: "apns-a1", platform: "ios" },
+    ],
+    live_activity_sessions: [] as Row[],
+  });
+
+  it("starts with one high-priority data message whose `gradus` key holds the S-13 JSON, and claims an android session", async () => {
+    const { admin, sessions } = fakeAdmin(android());
+    const fcm = fcmSpy();
+    const report = await syncBoardLiveActivities(admin, { id: "c1" }, payloadWith(1), {
+      config: null,
+      fcmConfig,
+      sendFcm: fcm.sendFcm,
+      now: () => NOW,
+    });
+    expect(report).toEqual({ followers: 1, started: 1, adopted: 0, updated: 0, ended: 0 });
+    expect(fcm.sent).toHaveLength(1);
+    expect(fcm.sent[0].token).toBe("fcm-a1");
+    expect(fcm.sent[0].priority).toBe("high");
+    expect(fcm.sent[0].ttlSeconds).toBe(3 * 60 * 60);
+    expect(fcm.sent[0].data.uid).toBe("a1");
+    const msg = parse(fcm.sent[0]);
+    expect(msg).toMatchObject({
+      type: "board_activity",
+      v: 1,
+      action: "start",
+      activityKey: GRETA_KEY,
+    });
+    expect(msg.attributes).toEqual({
+      activityKey: GRETA_KEY,
+      slug: "winter",
+      competitionName: "Winter Classic",
+      skaterName: "Greta Halvorsen",
+      eventName: "Juvenile Girls",
+      segment: "Free Skate",
+      rink: "Main Rink",
+    });
+    expect(msg.state.lane).toBe("onIce");
+    expect(typeof msg.state.updatedAt).toBe("number");
+    expect(sessions).toHaveLength(1);
+    expect(sessions[0]).toMatchObject({
+      user_id: "a1",
+      activity_key: GRETA_KEY,
+      platform: "android",
+      ended_at: null,
+    });
+  });
+
+  it("updates only when the state changed, ends when the skater is done, and prunes a dead FCM token", async () => {
+    const tracked = android();
+    tracked.live_activity_sessions = [
+      {
+        user_id: "a1",
+        competition_slug: "winter",
+        activity_key: GRETA_KEY,
+        platform: "android",
+        last_state: ON_ICE,
+        started_at: new Date(NOW - 60_000).toISOString(),
+        ended_at: null,
+      },
+    ];
+    // Same state: nothing is sent.
+    const same = fcmSpy();
+    const unchanged = await syncBoardLiveActivities(
+      fakeAdmin(tracked).admin,
+      { id: "c1" },
+      payloadWith(1),
+      { config: null, fcmConfig, sendFcm: same.sendFcm, now: () => NOW },
+    );
+    expect(unchanged.updated).toBe(0);
+    expect(same.sent).toHaveLength(0);
+    // Greta scored: an update.
+    const { admin, sessions } = fakeAdmin(tracked);
+    const fcm = fcmSpy();
+    const report = await syncBoardLiveActivities(admin, { id: "c1" }, payloadWith(2), {
+      config: null,
+      fcmConfig,
+      sendFcm: fcm.sendFcm,
+      now: () => NOW,
+    });
+    expect(report.updated).toBe(1);
+    expect(parse(fcm.sent[0])).toMatchObject({ action: "update" });
+    expect(parse(fcm.sent[0]).state.lane).toBe("justScored");
+    expect(sessions[0].last_state).not.toBe(ON_ICE);
+    // The event is final: an end message, the session marked ended, the dead token deleted.
+    const { admin: admin2, sessions: s2, deletes } = fakeAdmin(tracked);
+    const dying = fcmSpy(() => ({ ok: false, status: 404, reason: "UNREGISTERED", dead: true }));
+    const ended = await syncBoardLiveActivities(admin2, { id: "c1" }, payloadWith(4, "final"), {
+      config: null,
+      fcmConfig,
+      sendFcm: dying.sendFcm,
+      now: () => NOW,
+    });
+    expect(ended.ended).toBe(1);
+    expect(parse(dying.sent[0])).toMatchObject({ action: "end" });
+    expect(parse(dying.sent[0]).state.lane).toBe("ended");
+    expect(s2[0].ended_at).not.toBeNull();
+    expect(
+      deletes.some(
+        (d) =>
+          d.table === "device_tokens" &&
+          JSON.stringify(d.where) === JSON.stringify({ token: ["fcm-a1"] }),
+      ),
+    ).toBe(true);
+  });
+
+  it("the iPhone and the Android phone of one account are reconciled separately", async () => {
+    const both = android();
+    both.live_activity_tokens = [
+      { user_id: "a1", token: "start-tok", kind: "board_start", activity_key: null },
+    ];
+    const { admin, sessions } = fakeAdmin(both);
+    const apns = sendSpy();
+    const fcm = fcmSpy();
+    const report = await syncBoardLiveActivities(admin, { id: "c1" }, payloadWith(1), {
+      config,
+      send: apns.send,
+      fcmConfig,
+      sendFcm: fcm.sendFcm,
+      now: () => NOW,
+    });
+    expect(apns.sent).toHaveLength(1);
+    expect(fcm.sent).toHaveLength(1);
+    expect(report.started).toBe(2);
+    expect(sessions.map((s) => s.platform).sort()).toEqual(["android", "ios"]);
   });
 });
