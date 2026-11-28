@@ -64,6 +64,7 @@ describe("getTeamPlanStatus", () => {
       currentPeriodEnd: "2026-10-06T00:00:00Z",
       hasBillingAccount: true,
       appStoreBilled: false,
+      playBilled: false,
     });
   });
 
@@ -122,6 +123,7 @@ describe("getTeamPlanStatus", () => {
       currentPeriodEnd: null,
       hasBillingAccount: true,
       appStoreBilled: false,
+      playBilled: false,
     });
   });
 
@@ -132,6 +134,7 @@ describe("getTeamPlanStatus", () => {
       currentPeriodEnd: null,
       hasBillingAccount: false,
       appStoreBilled: false,
+      playBilled: false,
     });
   });
 });

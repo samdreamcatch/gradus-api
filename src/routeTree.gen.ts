@@ -144,11 +144,13 @@ import { Route as ApiPublicHooksKnowledgeIngestRouteImport } from './routes/api/
 import { Route as ApiPublicHooksLessonRemindersRouteImport } from './routes/api/public/hooks/lesson-reminders'
 import { Route as ApiPublicHooksLessonWrapUpsRouteImport } from './routes/api/public/hooks/lesson-wrap-ups'
 import { Route as ApiPublicHooksLifecycleEmailsRouteImport } from './routes/api/public/hooks/lifecycle-emails'
+import { Route as ApiPublicHooksPlaySyncRouteImport } from './routes/api/public/hooks/play-sync'
 import { Route as ApiPublicHooksPracticeNudgesRouteImport } from './routes/api/public/hooks/practice-nudges'
 import { Route as ApiPublicHooksSkillInferenceRouteImport } from './routes/api/public/hooks/skill-inference'
 import { Route as ApiPublicHooksVoiceTranscriptsRouteImport } from './routes/api/public/hooks/voice-transcripts'
 import { Route as ApiPublicPaymentsWebhookRouteImport } from './routes/api/public/payments/webhook'
 import { Route as ApiPublicWebhooksAppStoreRouteImport } from './routes/api/public/webhooks/app-store'
+import { Route as ApiPublicWebhooksGooglePlayRouteImport } from './routes/api/public/webhooks/google-play'
 import { Route as ApiPublicWebhooksKwsRouteImport } from './routes/api/public/webhooks/kws'
 import { Route as ApiV1AdultAthleteGoalsRouteImport } from './routes/api/v1/adult-athlete/goals'
 import { Route as ApiV1AdultAthleteInviteCodeRouteImport } from './routes/api/v1/adult-athlete/invite-code'
@@ -288,6 +290,7 @@ import { Route as ApiV1LiveActivitiesTokensIndexRouteImport } from './routes/api
 import { Route as ApiV1LiveActivitiesTokensTokenRouteImport } from './routes/api/v1/live-activities/tokens/$token'
 import { Route as ApiV1MeAppStoreTransactionsRouteImport } from './routes/api/v1/me/app-store/transactions'
 import { Route as ApiV1MeCelebrationsIndexRouteImport } from './routes/api/v1/me/celebrations/index'
+import { Route as ApiV1MePlayPurchasesRouteImport } from './routes/api/v1/me/play/purchases'
 import { Route as ApiV1MeTermsAcceptRouteImport } from './routes/api/v1/me/terms_.accept'
 import { Route as ApiV1MessagesIdReactionRouteImport } from './routes/api/v1/messages/$id/reaction'
 import { Route as ApiV1ParentAthletesIndexRouteImport } from './routes/api/v1/parent/athletes/index'
@@ -1140,6 +1143,11 @@ const ApiPublicHooksLifecycleEmailsRoute =
     path: '/api/public/hooks/lifecycle-emails',
     getParentRoute: () => rootRouteImport,
   } as any)
+const ApiPublicHooksPlaySyncRoute = ApiPublicHooksPlaySyncRouteImport.update({
+  id: '/api/public/hooks/play-sync',
+  path: '/api/public/hooks/play-sync',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiPublicHooksPracticeNudgesRoute =
   ApiPublicHooksPracticeNudgesRouteImport.update({
     id: '/api/public/hooks/practice-nudges',
@@ -1168,6 +1176,12 @@ const ApiPublicWebhooksAppStoreRoute =
   ApiPublicWebhooksAppStoreRouteImport.update({
     id: '/api/public/webhooks/app-store',
     path: '/api/public/webhooks/app-store',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const ApiPublicWebhooksGooglePlayRoute =
+  ApiPublicWebhooksGooglePlayRouteImport.update({
+    id: '/api/public/webhooks/google-play',
+    path: '/api/public/webhooks/google-play',
     getParentRoute: () => rootRouteImport,
   } as any)
 const ApiPublicWebhooksKwsRoute = ApiPublicWebhooksKwsRouteImport.update({
@@ -1918,6 +1932,11 @@ const ApiV1MeCelebrationsIndexRoute =
     path: '/api/v1/me/celebrations/',
     getParentRoute: () => rootRouteImport,
   } as any)
+const ApiV1MePlayPurchasesRoute = ApiV1MePlayPurchasesRouteImport.update({
+  id: '/api/v1/me/play/purchases',
+  path: '/api/v1/me/play/purchases',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiV1MeTermsAcceptRoute = ApiV1MeTermsAcceptRouteImport.update({
   id: '/api/v1/me/terms_/accept',
   path: '/api/v1/me/terms/accept',
@@ -2574,11 +2593,13 @@ export interface FileRoutesByFullPath {
   '/api/public/hooks/lesson-reminders': typeof ApiPublicHooksLessonRemindersRoute
   '/api/public/hooks/lesson-wrap-ups': typeof ApiPublicHooksLessonWrapUpsRoute
   '/api/public/hooks/lifecycle-emails': typeof ApiPublicHooksLifecycleEmailsRoute
+  '/api/public/hooks/play-sync': typeof ApiPublicHooksPlaySyncRoute
   '/api/public/hooks/practice-nudges': typeof ApiPublicHooksPracticeNudgesRoute
   '/api/public/hooks/skill-inference': typeof ApiPublicHooksSkillInferenceRoute
   '/api/public/hooks/voice-transcripts': typeof ApiPublicHooksVoiceTranscriptsRoute
   '/api/public/payments/webhook': typeof ApiPublicPaymentsWebhookRoute
   '/api/public/webhooks/app-store': typeof ApiPublicWebhooksAppStoreRoute
+  '/api/public/webhooks/google-play': typeof ApiPublicWebhooksGooglePlayRoute
   '/api/public/webhooks/kws': typeof ApiPublicWebhooksKwsRoute
   '/api/v1/adult-athlete/goals': typeof ApiV1AdultAthleteGoalsRoute
   '/api/v1/adult-athlete/invite-code': typeof ApiV1AdultAthleteInviteCodeRoute
@@ -2713,6 +2734,7 @@ export interface FileRoutesByFullPath {
   '/api/v1/invites/parent/preview': typeof ApiV1InvitesParentPreviewRoute
   '/api/v1/live-activities/tokens/$token': typeof ApiV1LiveActivitiesTokensTokenRoute
   '/api/v1/me/app-store/transactions': typeof ApiV1MeAppStoreTransactionsRoute
+  '/api/v1/me/play/purchases': typeof ApiV1MePlayPurchasesRoute
   '/api/v1/me/terms/accept': typeof ApiV1MeTermsAcceptRoute
   '/api/v1/messages/$id/reaction': typeof ApiV1MessagesIdReactionRoute
   '/api/v1/plans/$id/share-token': typeof ApiV1PlansIdShareTokenRoute
@@ -2941,11 +2963,13 @@ export interface FileRoutesByTo {
   '/api/public/hooks/lesson-reminders': typeof ApiPublicHooksLessonRemindersRoute
   '/api/public/hooks/lesson-wrap-ups': typeof ApiPublicHooksLessonWrapUpsRoute
   '/api/public/hooks/lifecycle-emails': typeof ApiPublicHooksLifecycleEmailsRoute
+  '/api/public/hooks/play-sync': typeof ApiPublicHooksPlaySyncRoute
   '/api/public/hooks/practice-nudges': typeof ApiPublicHooksPracticeNudgesRoute
   '/api/public/hooks/skill-inference': typeof ApiPublicHooksSkillInferenceRoute
   '/api/public/hooks/voice-transcripts': typeof ApiPublicHooksVoiceTranscriptsRoute
   '/api/public/payments/webhook': typeof ApiPublicPaymentsWebhookRoute
   '/api/public/webhooks/app-store': typeof ApiPublicWebhooksAppStoreRoute
+  '/api/public/webhooks/google-play': typeof ApiPublicWebhooksGooglePlayRoute
   '/api/public/webhooks/kws': typeof ApiPublicWebhooksKwsRoute
   '/api/v1/adult-athlete/goals': typeof ApiV1AdultAthleteGoalsRoute
   '/api/v1/adult-athlete/invite-code': typeof ApiV1AdultAthleteInviteCodeRoute
@@ -3080,6 +3104,7 @@ export interface FileRoutesByTo {
   '/api/v1/invites/parent/preview': typeof ApiV1InvitesParentPreviewRoute
   '/api/v1/live-activities/tokens/$token': typeof ApiV1LiveActivitiesTokensTokenRoute
   '/api/v1/me/app-store/transactions': typeof ApiV1MeAppStoreTransactionsRoute
+  '/api/v1/me/play/purchases': typeof ApiV1MePlayPurchasesRoute
   '/api/v1/me/terms/accept': typeof ApiV1MeTermsAcceptRoute
   '/api/v1/messages/$id/reaction': typeof ApiV1MessagesIdReactionRoute
   '/api/v1/plans/$id/share-token': typeof ApiV1PlansIdShareTokenRoute
@@ -3316,11 +3341,13 @@ export interface FileRoutesById {
   '/api/public/hooks/lesson-reminders': typeof ApiPublicHooksLessonRemindersRoute
   '/api/public/hooks/lesson-wrap-ups': typeof ApiPublicHooksLessonWrapUpsRoute
   '/api/public/hooks/lifecycle-emails': typeof ApiPublicHooksLifecycleEmailsRoute
+  '/api/public/hooks/play-sync': typeof ApiPublicHooksPlaySyncRoute
   '/api/public/hooks/practice-nudges': typeof ApiPublicHooksPracticeNudgesRoute
   '/api/public/hooks/skill-inference': typeof ApiPublicHooksSkillInferenceRoute
   '/api/public/hooks/voice-transcripts': typeof ApiPublicHooksVoiceTranscriptsRoute
   '/api/public/payments/webhook': typeof ApiPublicPaymentsWebhookRoute
   '/api/public/webhooks/app-store': typeof ApiPublicWebhooksAppStoreRoute
+  '/api/public/webhooks/google-play': typeof ApiPublicWebhooksGooglePlayRoute
   '/api/public/webhooks/kws': typeof ApiPublicWebhooksKwsRoute
   '/api/v1/adult-athlete/goals': typeof ApiV1AdultAthleteGoalsRoute
   '/api/v1/adult-athlete/invite-code': typeof ApiV1AdultAthleteInviteCodeRoute
@@ -3455,6 +3482,7 @@ export interface FileRoutesById {
   '/api/v1/invites/parent/preview': typeof ApiV1InvitesParentPreviewRoute
   '/api/v1/live-activities/tokens/$token': typeof ApiV1LiveActivitiesTokensTokenRoute
   '/api/v1/me/app-store/transactions': typeof ApiV1MeAppStoreTransactionsRoute
+  '/api/v1/me/play/purchases': typeof ApiV1MePlayPurchasesRoute
   '/api/v1/me/terms_/accept': typeof ApiV1MeTermsAcceptRoute
   '/api/v1/messages/$id/reaction': typeof ApiV1MessagesIdReactionRoute
   '/api/v1/plans/$id/share-token': typeof ApiV1PlansIdShareTokenRoute
@@ -3691,11 +3719,13 @@ export interface FileRouteTypes {
     | '/api/public/hooks/lesson-reminders'
     | '/api/public/hooks/lesson-wrap-ups'
     | '/api/public/hooks/lifecycle-emails'
+    | '/api/public/hooks/play-sync'
     | '/api/public/hooks/practice-nudges'
     | '/api/public/hooks/skill-inference'
     | '/api/public/hooks/voice-transcripts'
     | '/api/public/payments/webhook'
     | '/api/public/webhooks/app-store'
+    | '/api/public/webhooks/google-play'
     | '/api/public/webhooks/kws'
     | '/api/v1/adult-athlete/goals'
     | '/api/v1/adult-athlete/invite-code'
@@ -3830,6 +3860,7 @@ export interface FileRouteTypes {
     | '/api/v1/invites/parent/preview'
     | '/api/v1/live-activities/tokens/$token'
     | '/api/v1/me/app-store/transactions'
+    | '/api/v1/me/play/purchases'
     | '/api/v1/me/terms/accept'
     | '/api/v1/messages/$id/reaction'
     | '/api/v1/plans/$id/share-token'
@@ -4058,11 +4089,13 @@ export interface FileRouteTypes {
     | '/api/public/hooks/lesson-reminders'
     | '/api/public/hooks/lesson-wrap-ups'
     | '/api/public/hooks/lifecycle-emails'
+    | '/api/public/hooks/play-sync'
     | '/api/public/hooks/practice-nudges'
     | '/api/public/hooks/skill-inference'
     | '/api/public/hooks/voice-transcripts'
     | '/api/public/payments/webhook'
     | '/api/public/webhooks/app-store'
+    | '/api/public/webhooks/google-play'
     | '/api/public/webhooks/kws'
     | '/api/v1/adult-athlete/goals'
     | '/api/v1/adult-athlete/invite-code'
@@ -4197,6 +4230,7 @@ export interface FileRouteTypes {
     | '/api/v1/invites/parent/preview'
     | '/api/v1/live-activities/tokens/$token'
     | '/api/v1/me/app-store/transactions'
+    | '/api/v1/me/play/purchases'
     | '/api/v1/me/terms/accept'
     | '/api/v1/messages/$id/reaction'
     | '/api/v1/plans/$id/share-token'
@@ -4432,11 +4466,13 @@ export interface FileRouteTypes {
     | '/api/public/hooks/lesson-reminders'
     | '/api/public/hooks/lesson-wrap-ups'
     | '/api/public/hooks/lifecycle-emails'
+    | '/api/public/hooks/play-sync'
     | '/api/public/hooks/practice-nudges'
     | '/api/public/hooks/skill-inference'
     | '/api/public/hooks/voice-transcripts'
     | '/api/public/payments/webhook'
     | '/api/public/webhooks/app-store'
+    | '/api/public/webhooks/google-play'
     | '/api/public/webhooks/kws'
     | '/api/v1/adult-athlete/goals'
     | '/api/v1/adult-athlete/invite-code'
@@ -4571,6 +4607,7 @@ export interface FileRouteTypes {
     | '/api/v1/invites/parent/preview'
     | '/api/v1/live-activities/tokens/$token'
     | '/api/v1/me/app-store/transactions'
+    | '/api/v1/me/play/purchases'
     | '/api/v1/me/terms_/accept'
     | '/api/v1/messages/$id/reaction'
     | '/api/v1/plans/$id/share-token'
@@ -4727,11 +4764,13 @@ export interface RootRouteChildren {
   ApiPublicHooksLessonRemindersRoute: typeof ApiPublicHooksLessonRemindersRoute
   ApiPublicHooksLessonWrapUpsRoute: typeof ApiPublicHooksLessonWrapUpsRoute
   ApiPublicHooksLifecycleEmailsRoute: typeof ApiPublicHooksLifecycleEmailsRoute
+  ApiPublicHooksPlaySyncRoute: typeof ApiPublicHooksPlaySyncRoute
   ApiPublicHooksPracticeNudgesRoute: typeof ApiPublicHooksPracticeNudgesRoute
   ApiPublicHooksSkillInferenceRoute: typeof ApiPublicHooksSkillInferenceRoute
   ApiPublicHooksVoiceTranscriptsRoute: typeof ApiPublicHooksVoiceTranscriptsRoute
   ApiPublicPaymentsWebhookRoute: typeof ApiPublicPaymentsWebhookRoute
   ApiPublicWebhooksAppStoreRoute: typeof ApiPublicWebhooksAppStoreRoute
+  ApiPublicWebhooksGooglePlayRoute: typeof ApiPublicWebhooksGooglePlayRoute
   ApiPublicWebhooksKwsRoute: typeof ApiPublicWebhooksKwsRoute
   ApiV1AdultAthleteGoalsRoute: typeof ApiV1AdultAthleteGoalsRoute
   ApiV1AdultAthleteInviteCodeRoute: typeof ApiV1AdultAthleteInviteCodeRoute
@@ -4854,6 +4893,7 @@ export interface RootRouteChildren {
   ApiV1InvitesParentPreviewRoute: typeof ApiV1InvitesParentPreviewRoute
   ApiV1LiveActivitiesTokensTokenRoute: typeof ApiV1LiveActivitiesTokensTokenRoute
   ApiV1MeAppStoreTransactionsRoute: typeof ApiV1MeAppStoreTransactionsRoute
+  ApiV1MePlayPurchasesRoute: typeof ApiV1MePlayPurchasesRoute
   ApiV1MeTermsAcceptRoute: typeof ApiV1MeTermsAcceptRoute
   ApiV1MessagesIdReactionRoute: typeof ApiV1MessagesIdReactionRoute
   ApiV1PlansIdShareTokenRoute: typeof ApiV1PlansIdShareTokenRoute
@@ -5913,6 +5953,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiPublicHooksLifecycleEmailsRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/public/hooks/play-sync': {
+      id: '/api/public/hooks/play-sync'
+      path: '/api/public/hooks/play-sync'
+      fullPath: '/api/public/hooks/play-sync'
+      preLoaderRoute: typeof ApiPublicHooksPlaySyncRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/public/hooks/practice-nudges': {
       id: '/api/public/hooks/practice-nudges'
       path: '/api/public/hooks/practice-nudges'
@@ -5946,6 +5993,13 @@ declare module '@tanstack/react-router' {
       path: '/api/public/webhooks/app-store'
       fullPath: '/api/public/webhooks/app-store'
       preLoaderRoute: typeof ApiPublicWebhooksAppStoreRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/public/webhooks/google-play': {
+      id: '/api/public/webhooks/google-play'
+      path: '/api/public/webhooks/google-play'
+      fullPath: '/api/public/webhooks/google-play'
+      preLoaderRoute: typeof ApiPublicWebhooksGooglePlayRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/public/webhooks/kws': {
@@ -6919,6 +6973,13 @@ declare module '@tanstack/react-router' {
       path: '/api/v1/me/celebrations'
       fullPath: '/api/v1/me/celebrations/'
       preLoaderRoute: typeof ApiV1MeCelebrationsIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/v1/me/play/purchases': {
+      id: '/api/v1/me/play/purchases'
+      path: '/api/v1/me/play/purchases'
+      fullPath: '/api/v1/me/play/purchases'
+      preLoaderRoute: typeof ApiV1MePlayPurchasesRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/v1/me/terms_/accept': {
@@ -7917,11 +7978,13 @@ const rootRouteChildren: RootRouteChildren = {
   ApiPublicHooksLessonRemindersRoute: ApiPublicHooksLessonRemindersRoute,
   ApiPublicHooksLessonWrapUpsRoute: ApiPublicHooksLessonWrapUpsRoute,
   ApiPublicHooksLifecycleEmailsRoute: ApiPublicHooksLifecycleEmailsRoute,
+  ApiPublicHooksPlaySyncRoute: ApiPublicHooksPlaySyncRoute,
   ApiPublicHooksPracticeNudgesRoute: ApiPublicHooksPracticeNudgesRoute,
   ApiPublicHooksSkillInferenceRoute: ApiPublicHooksSkillInferenceRoute,
   ApiPublicHooksVoiceTranscriptsRoute: ApiPublicHooksVoiceTranscriptsRoute,
   ApiPublicPaymentsWebhookRoute: ApiPublicPaymentsWebhookRoute,
   ApiPublicWebhooksAppStoreRoute: ApiPublicWebhooksAppStoreRoute,
+  ApiPublicWebhooksGooglePlayRoute: ApiPublicWebhooksGooglePlayRoute,
   ApiPublicWebhooksKwsRoute: ApiPublicWebhooksKwsRoute,
   ApiV1AdultAthleteGoalsRoute: ApiV1AdultAthleteGoalsRoute,
   ApiV1AdultAthleteInviteCodeRoute: ApiV1AdultAthleteInviteCodeRoute,
@@ -8048,6 +8111,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiV1InvitesParentPreviewRoute: ApiV1InvitesParentPreviewRoute,
   ApiV1LiveActivitiesTokensTokenRoute: ApiV1LiveActivitiesTokensTokenRoute,
   ApiV1MeAppStoreTransactionsRoute: ApiV1MeAppStoreTransactionsRoute,
+  ApiV1MePlayPurchasesRoute: ApiV1MePlayPurchasesRoute,
   ApiV1MeTermsAcceptRoute: ApiV1MeTermsAcceptRoute,
   ApiV1MessagesIdReactionRoute: ApiV1MessagesIdReactionRoute,
   ApiV1PlansIdShareTokenRoute: ApiV1PlansIdShareTokenRoute,

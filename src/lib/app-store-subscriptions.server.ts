@@ -23,25 +23,23 @@ import {
   isLive,
   ownerAfter,
   pickLive,
-  planInForce,
-  profileStatus,
   renewalFields,
-  renewalLeeway,
   renewalWins,
-  tierRank,
   transactionFields,
   transactionWins,
   type AppStoreRow,
   type AppStoreStatus,
-  type DisplacedWeb,
-  type ProjectedColumns,
   type SignedRenewal,
   type SignedTransaction,
 } from "./app-store-state";
 import type { AppStoreDeps } from "./app-store-notifications.server";
-import { inBackground } from "./background";
 import { dbError } from "./db-error";
-import { notifyUsers } from "./push-notify.server";
+import {
+  fromAppStore,
+  projectUser,
+  releaseProfile,
+  webPlanWinsStore,
+} from "./store-projection.server";
 
 type Admin = typeof supabaseAdmin;
 // The generated types gain this table once Lovable applies the migration.
@@ -276,7 +274,7 @@ export async function recordAppStoreData(
     }
     // The old account first: a failure here is retried with the row unmoved.
     if (moved && row.user_id && row.projected) {
-      await releaseProfile(admin, row.user_id, row, deps);
+      await releaseProfile(admin, row.user_id, fromAppStore(row, now), deps);
       const again = await readRow(admin, key.originalTransactionId, key.environment);
       // Still shown there (a write got in between): decide again.
       if (!again || again.projected) continue;
@@ -321,85 +319,10 @@ export async function recordAppStoreData(
 
 /* ----------------------------------------------------------- projection */
 
-type Role = "coach" | "parent";
-const ROLE_TABLE = { coach: "coach_profiles", parent: "parent_profiles" } as const;
-const ROLE_COLUMNS: Record<Role, string> = {
-  coach:
-    "id, is_test, entitlement, organization_id, subscription_tier, subscription_status, subscription_environment, stripe_subscription_id, trial_ends_at, current_period_end, founding_coach, founding_pro_trial_used, free_access_until",
-  parent:
-    "id, is_test, subscription_status, subscription_environment, stripe_subscription_id, current_period_end",
-};
-
-export interface BillingProfile {
-  id: string;
-  subscription_status: string | null;
-  subscription_environment: string | null;
-  stripe_subscription_id: string | null;
-  current_period_end: string | null;
-  is_test?: boolean | null;
-  // Coaches only.
-  entitlement?: string | null;
-  organization_id?: string | null;
-  subscription_tier?: string | null;
-  trial_ends_at?: string | null;
-  founding_coach?: boolean | null;
-  founding_pro_trial_used?: boolean | null;
-  free_access_until?: string | null;
-}
-
-const WEB_LIVE = ["active", "trialing", "past_due"];
-
-async function readProfile(admin: Admin, userId: string, role: Role) {
-  const res = await admin
-    .from(ROLE_TABLE[role])
-    .select(ROLE_COLUMNS[role])
-    .eq("user_id", userId)
-    .maybeSingle();
-  if (res.error) dbError(res.error);
-  return (res.data as unknown as BillingProfile | null) ?? null;
-}
-
-const sameValue = (a: unknown, b: unknown): boolean => {
-  const x = a ?? null;
-  const y = b ?? null;
-  if (x === y) return true;
-  return (
-    typeof x === "string" &&
-    typeof y === "string" &&
-    /^\d{4}-/.test(x) &&
-    /^\d{4}-/.test(y) &&
-    Date.parse(x) === Date.parse(y)
-  );
-};
-
-const shown = (profile: BillingProfile): ProjectedColumns => ({
-  subscription_status: profile.subscription_status ?? null,
-  subscription_tier: profile.subscription_tier ?? null,
-  current_period_end: profile.current_period_end ?? null,
-});
-
-/** The columns still read exactly what this row's projection wrote. */
-function holds(profile: BillingProfile, row: AppStoreRow): boolean {
-  const wrote = row.projected_columns;
-  if (!row.projected || !wrote) return false;
-  const reads = shown(profile);
-  return (Object.keys(reads) as (keyof ProjectedColumns)[]).every((k) =>
-    sameValue(reads[k], wrote[k]),
-  );
-}
-
-/** A plan bought on the web that is live in these columns. */
-export function webPlanLive(profile: BillingProfile, role: Role, now: Date): boolean {
-  if (!profile.stripe_subscription_id) return false;
-  if (WEB_LIVE.includes(profile.subscription_status ?? "")) return true;
-  // A cancelled web Team plan runs to its period end (`teamPlanActiveFrom`).
-  return (
-    role === "parent" &&
-    profile.subscription_status === "canceled" &&
-    !!profile.current_period_end &&
-    new Date(profile.current_period_end) > now
-  );
-}
+// The decision itself is store-agnostic (store-projection.server.ts); the
+// names below stay for the callers and tests that grew up with the App Store.
+export type { BillingProfile } from "./store-projection.server";
+export { fallbackEntitlement, projectUser, webPlanLive } from "./store-projection.server";
 
 /** A live web plan beats this App Store row (PRD §6.8 B 4, 8). */
 export function webPlanWins(
@@ -407,345 +330,7 @@ export function webPlanWins(
   row: AppStoreRow,
   now: Date,
 ): boolean {
-  const webReal = web.environment !== "sandbox";
-  const appleReal = row.environment === "Production";
-  if (webReal !== appleReal) return webReal;
-  return (web.tier === "coach_pro" ? 2 : 1) >= tierRank(planInForce(row, now));
-}
-
-/** What a coach falls back to when paid access ends (PRD §6.8 B 8). */
-export function fallbackEntitlement(
-  profile: Pick<BillingProfile, "founding_coach" | "free_access_until">,
-  prior: string | null,
-  now: Date,
-): "promo_free" | "pending" {
-  if (profile.founding_coach) return "promo_free";
-  const until = profile.free_access_until;
-  if (until) return new Date(until) > now ? "promo_free" : "pending";
-  return prior === "promo_free" ? "promo_free" : "pending";
-}
-
-interface Mark {
-  projected: boolean;
-  projected_columns: ProjectedColumns | null;
-  displaced_web: DisplacedWeb | null;
-  prior_entitlement: string | null;
-}
-
-const UNMARKED: Mark = {
-  projected: false,
-  projected_columns: null,
-  displaced_web: null,
-  prior_entitlement: null,
-};
-
-const markOf = (row: AppStoreRow): Mark => ({
-  projected: row.projected,
-  projected_columns: row.projected_columns,
-  displaced_web: row.displaced_web,
-  prior_entitlement: row.prior_entitlement,
-});
-
-function sameMark(a: Mark, b: Mark): boolean {
-  const sameColumns = (
-    x: Record<string, unknown> | null | undefined,
-    y: Record<string, unknown> | null | undefined,
-  ) =>
-    (!x && !y) ||
-    (!!x &&
-      !!y &&
-      Array.from(new Set([...Object.keys(x), ...Object.keys(y)])).every((k) =>
-        sameValue(x[k], y[k]),
-      ));
-  return (
-    a.projected === b.projected &&
-    a.prior_entitlement === b.prior_entitlement &&
-    sameColumns(
-      a.projected_columns as Record<string, unknown> | null,
-      b.projected_columns as Record<string, unknown> | null,
-    ) &&
-    sameColumns(
-      a.displaced_web as Record<string, unknown> | null,
-      b.displaced_web as Record<string, unknown> | null,
-    )
-  );
-}
-
-/**
- * Write the profile and the marks together, only if every row and the billing
- * columns are still what was read (`commit_app_store_projection`). "retry"
- * when something (Stripe, a club change, another delivery) wrote first.
- */
-async function commit(
-  admin: Admin,
-  userId: string,
-  role: Role,
-  profile: BillingProfile,
-  rows: AppStoreRow[],
-  patch: Record<string, unknown>,
-  marks: Map<AppStoreRow, Mark>,
-): Promise<Projection> {
-  const current = profile as unknown as Record<string, unknown>;
-  const differs = Object.entries(patch).some(([k, v]) => !sameValue(current[k], v));
-  const changedMarks = rows.filter((r) => {
-    const mark = marks.get(r);
-    return !!mark && !sameMark(mark, markOf(r));
-  });
-  if (!differs && changedMarks.length === 0) return "same";
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const res = await (admin as any).rpc("commit_app_store_projection", {
-    p_role: role,
-    p_user_id: userId,
-    p_expected: {
-      ...shown(profile),
-      entitlement: profile.entitlement ?? null,
-      organization_id: profile.organization_id ?? null,
-    },
-    p_profile: patch,
-    p_rows: rows.map((r) => ({
-      original_transaction_id: r.original_transaction_id,
-      environment: r.environment,
-      version: r.version,
-      mark: changedMarks.includes(r) ? marks.get(r) : null,
-    })),
-  });
-  if (res.error) tableError(res.error);
-  if (res.data !== true) return "retry";
-  return differs ? "changed" : "same";
-}
-
-async function pushEntitlementChanged(admin: Admin, userId: string, deps: AppStoreDeps) {
-  const notify = deps.notify ?? notifyUsers;
-  await inBackground("push:entitlement", () =>
-    notify(admin, [userId], {
-      type: "entitlement",
-      route: "settings/plan",
-      silent: true,
-      collapseId: `entitlement:${userId}`,
-    }),
-  );
-}
-
-/**
- * Put the winning plan on this user's profile. Safe to call at any time and
- * any number of times; does nothing for someone with no App Store rows.
- * Throws when it cannot settle, so Apple, the app or the sweep tries again.
- */
-export async function projectUser(
-  admin: Admin,
-  userId: string,
-  deps: AppStoreDeps = {},
-): Promise<void> {
-  let changed = false;
-  let settled = false;
-  for (let pass = 0; pass < MAX_WRITE_ATTEMPTS && !settled; pass += 1) {
-    const rows = await rowsForUser(admin, userId);
-    if (rows.length === 0) break;
-    const coachRows = rows.filter((r) => isCoachPlan(r.plan));
-    const teamRows = rows.filter((r) => r.plan === "team");
-    const coach = await projectRole(admin, userId, "coach", coachRows, deps);
-    const parent = await projectRole(admin, userId, "parent", teamRows, deps);
-    changed = changed || coach === "changed" || parent === "changed";
-    settled = coach === "same" && parent === "same";
-  }
-  if (changed) await pushEntitlementChanged(admin, userId, deps);
-  if (!settled && (await rowsForUser(admin, userId)).length > 0) {
-    throw new Error("app_store_subscriptions: the profile kept changing");
-  }
-}
-
-type Projection = "changed" | "same" | "retry";
-
-async function projectRole(
-  admin: Admin,
-  userId: string,
-  role: Role,
-  rows: AppStoreRow[],
-  deps: AppStoreDeps,
-): Promise<Projection> {
-  if (rows.length === 0) return "same";
-  const now = deps.now ?? new Date();
-  const profile = await readProfile(admin, userId, role);
-  if (!profile) return "same";
-
-  const held = rows.find((r) => holds(profile, r)) ?? null;
-  // A Sandbox plan unlocks only a test account unless switched on for all (§6.8 C).
-  const unlocks = sandboxUnlocks(profile, deps.env);
-  const live = pickLive(
-    rows.filter((r) => r.environment !== "Sandbox" || unlocks),
-    now,
-  );
-  const webLive = !held && webPlanLive(profile, role, now);
-  const marks = new Map<AppStoreRow, Mark>(rows.map((r) => [r, UNMARKED]));
-
-  if (live) {
-    const tier = role === "coach" ? (profile.subscription_tier ?? null) : "team";
-    if (
-      webLive &&
-      webPlanWins({ tier, environment: profile.subscription_environment }, live, now)
-    ) {
-      // Both are paying. Nothing is cancelled silently; the web plan stays in force.
-      console.error("[app-store] paying on the web and through Apple", role, profile.id);
-      return commit(admin, userId, role, profile, rows, {}, marks);
-    }
-    const { patch, mark } = liveDecision(role, profile, live, { held, webLive }, now);
-    marks.set(live, mark);
-    return commit(admin, userId, role, profile, rows, patch, marks);
-  }
-
-  // Nothing live. End what these columns show, if it is ours to end.
-  const patch = held ? await endedPatch(admin, userId, role, profile, held, deps, now) : {};
-  return commit(admin, userId, role, profile, rows, patch, marks);
-}
-
-function liveDecision(
-  role: Role,
-  profile: BillingProfile,
-  live: AppStoreRow,
-  before: { held: AppStoreRow | null; webLive: boolean },
-  now: Date,
-): { patch: Record<string, unknown>; mark: Mark } {
-  const status = appStoreStatus(live, now);
-  const end = accessEndsAt(live, now);
-  const columns: ProjectedColumns = {
-    subscription_status: profileStatus(status),
-    subscription_tier: role === "coach" ? planInForce(live, now) : null,
-    // Team readers end access at `current_period_end` to the second, so a plan
-    // about to renew shows the end of its leeway. Coach readers don't look.
-    current_period_end:
-      role === "parent" && status !== "grace"
-        ? new Date(Date.parse(end) + renewalLeeway(live)).toISOString()
-        : end,
-  };
-  const patch: Record<string, unknown> =
-    role === "coach"
-      ? { ...columns, trial_ends_at: status === "trialing" ? live.expires_at : null }
-      : {
-          subscription_status: columns.subscription_status,
-          current_period_end: columns.current_period_end,
-        };
-  const { held } = before;
-  let prior = held?.prior_entitlement ?? null;
-  if (role === "coach") {
-    // A club seat is never replaced; the effective tier already puts it first.
-    const clubSeat = profile.entitlement === "club_covered" && !!profile.organization_id;
-    if (!clubSeat) {
-      patch.entitlement = "paid";
-      if (profile.entitlement === "promo_free") prior = "promo_free";
-    }
-    if (
-      live.offer_type === 3 &&
-      live.offer_discount_type === "FREE_TRIAL" &&
-      live.plan === "coach_pro" &&
-      live.environment === "Production" &&
-      profile.founding_coach &&
-      !profile.founding_pro_trial_used
-    ) {
-      patch.founding_pro_trial_used = true;
-      patch.founding_pro_trial_started_at = live.purchased_at;
-    }
-  }
-  return {
-    patch,
-    mark: {
-      projected: true,
-      projected_columns: columns,
-      displaced_web: before.webLive
-        ? { ...shown(profile), trial_ends_at: profile.trial_ends_at ?? null }
-        : (held?.displaced_web ?? null),
-      prior_entitlement: prior,
-    },
-  };
-}
-
-async function endedPatch(
-  admin: Admin,
-  userId: string,
-  role: Role,
-  profile: BillingProfile,
-  held: AppStoreRow,
-  deps: AppStoreDeps,
-  now: Date,
-): Promise<Record<string, unknown>> {
-  // A web plan this one took the columns from: Stripe says whether it still
-  // runs. No answer throws, and the Apple plan stays shown until there is one.
-  const web = held.displaced_web
-    ? await (deps.readWebPlan ?? readWebPlan)(admin, userId, role, profile)
-    : null;
-  if (web) {
-    return role === "coach"
-      ? { ...web }
-      : {
-          subscription_status: web.subscription_status,
-          current_period_end: web.current_period_end,
-        };
-  }
-  const patch: Record<string, unknown> = {
-    subscription_status: profileStatus(appStoreStatus(held, now)),
-    current_period_end: accessEndsAt(held, now),
-  };
-  if (role === "coach") {
-    patch.subscription_tier = null;
-    patch.trial_ends_at = null;
-    if (profile.entitlement === "paid") {
-      patch.entitlement = fallbackEntitlement(profile, held.prior_entitlement, now);
-    }
-  }
-  return patch;
-}
-
-/** A subscription moves to another account: the old profile stops showing it, if it does. */
-async function releaseProfile(admin: Admin, userId: string, row: AppStoreRow, deps: AppStoreDeps) {
-  const role: Role = isCoachPlan(row.plan) ? "coach" : "parent";
-  const now = deps.now ?? new Date();
-  const profile = await readProfile(admin, userId, role);
-  if (!profile) return;
-  if (!holds(profile, row)) {
-    // Something else already wrote those columns; only the mark goes.
-    await commit(admin, userId, role, profile, [row], {}, new Map([[row, UNMARKED]]));
-    return;
-  }
-  const ended: AppStoreRow = { ...row, revoked_at: row.revoked_at ?? now.toISOString() };
-  const patch = await endedPatch(admin, userId, role, profile, ended, deps, now);
-  // Unmarking bumps the row's version, so the caller reads it again before moving it.
-  const result = await commit(
-    admin,
-    userId,
-    role,
-    profile,
-    [row],
-    patch,
-    new Map([[row, UNMARKED]]),
-  );
-  if (result === "changed") await pushEntitlementChanged(admin, userId, deps);
-}
-
-/**
- * The web plan on file, as Stripe has it now, in the profile's columns; null
- * when it is over. Throws when Stripe cannot be asked.
- */
-async function readWebPlan(
-  _admin: Admin,
-  _userId: string,
-  role: Role,
-  profile: { stripe_subscription_id: string | null; subscription_environment: string | null },
-): Promise<DisplacedWeb | null> {
-  const id = profile.stripe_subscription_id;
-  const environment = profile.subscription_environment;
-  if (!id || (environment !== "live" && environment !== "sandbox")) return null;
-  const { createStripeClient } = await import("./stripe.server");
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  let sub: any;
-  try {
-    sub = await createStripeClient(environment).subscriptions.retrieve(id);
-  } catch (err) {
-    if ((err as { code?: string }).code === "resource_missing") return null;
-    throw err;
-  }
-  if (!WEB_LIVE.includes(sub.status)) return null;
-  const { coachPlanColumns } = await import("./coach-subscription-sync.server");
-  const columns = coachPlanColumns(sub);
-  return role === "coach" ? columns : { ...columns, subscription_tier: null, trial_ends_at: null };
+  return webPlanWinsStore(web, fromAppStore(row, now));
 }
 
 /* -------------------------------------------------- the app's door (API) */
@@ -879,7 +464,7 @@ export interface AppStorePlanDTO {
 export async function rowsThatCount(
   admin: Admin,
   userId: string,
-  role: Role,
+  role: "coach" | "parent",
   rows: AppStoreRow[],
   env: NodeJS.ProcessEnv = process.env,
 ): Promise<AppStoreRow[]> {
@@ -887,7 +472,7 @@ export async function rowsThatCount(
   let profile: { is_test?: boolean | null } = {};
   if ((env.APPLE_IAP_ACCEPT_SANDBOX ?? "").trim() !== "true") {
     const res = await admin
-      .from(ROLE_TABLE[role])
+      .from(role === "coach" ? "coach_profiles" : "parent_profiles")
       .select("is_test")
       .eq("user_id", userId)
       .maybeSingle();

@@ -76,6 +76,8 @@ export type TeamPlanStatusDTO = {
   hasBillingAccount: boolean;
   /** Apple bills the plan in force (PRD #70): the web has nothing to manage or sell. */
   appStoreBilled?: boolean;
+  /** Google Play bills the plan in force (Android PRD §6.8): the web has nothing to manage or sell. */
+  playBilled?: boolean;
 };
 
 /**
@@ -92,6 +94,8 @@ export async function getTeamPlanStatus(
     admin?: SupabaseClient<Database>;
     /** The App Store plan, when the caller reads it anyway (awaited beside the profile read). */
     appStore?: Promise<{ inForce: boolean; status: string } | null>;
+    /** The Google Play plan, likewise. */
+    googlePlay?: Promise<{ inForce: boolean; status: string } | null>;
   },
   now: Date = new Date(),
 ): Promise<TeamPlanStatusDTO> {
@@ -106,18 +110,28 @@ export async function getTeamPlanStatus(
   const active =
     !!status && ["active", "trialing", "past_due", "canceled"].includes(status) && notExpired;
   let apple = ctx.appStore ? await ctx.appStore : undefined;
-  if (apple === undefined && profile) {
-    const { appStorePlan } = await import("./app-store-subscriptions.server");
+  let play = ctx.googlePlay ? await ctx.googlePlay : undefined;
+  if ((apple === undefined || play === undefined) && profile) {
     const admin =
       ctx.admin ?? (await import("@/integrations/supabase/client.server")).supabaseAdmin;
-    apple = await appStorePlan(admin, ctx.userId, "team", now);
+    if (apple === undefined) {
+      const { appStorePlan } = await import("./app-store-subscriptions.server");
+      apple = await appStorePlan(admin, ctx.userId, "team", now);
+    }
+    if (play === undefined) {
+      const { playPlan } = await import("./play-subscriptions.server");
+      play = await playPlan(admin, ctx.userId, "team", now);
+    }
   }
+  const live = (p: { inForce: boolean; status: string } | null | undefined) =>
+    !!p?.inForce && ["active", "trialing", "grace"].includes(p.status);
   return {
     active,
     status: status ?? null,
     currentPeriodEnd: periodEnd ?? null,
     hasBillingAccount: !!(profile as any)?.stripe_customer_id,
-    appStoreBilled: !!apple?.inForce && ["active", "trialing", "grace"].includes(apple.status),
+    appStoreBilled: live(apple),
+    playBilled: live(play),
   };
 }
 
@@ -166,9 +180,10 @@ export async function guardianAthleteAccess(
   );
   const activeByPrimaryId = new Map<string, boolean>(
     await Promise.all(
-      primaryIds.map(
-        async (id): Promise<[string, boolean]> => [id, await teamPlanActive(admin, id)],
-      ),
+      primaryIds.map(async (id): Promise<[string, boolean]> => [
+        id,
+        await teamPlanActive(admin, id),
+      ]),
     ),
   );
 

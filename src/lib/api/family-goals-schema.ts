@@ -8,6 +8,7 @@
  */
 import { z } from "zod";
 import { appStorePlanSchema } from "./app-store-purchases-schema";
+import { billedBySchema, playPlanSchema } from "./play-purchases-schema";
 import type { AthleteGoalsDashboardDTO } from "@/lib/athlete-goals.server";
 import type { AthleteSettingsDTO } from "@/lib/athlete-settings.server";
 import type { ParentGoalAthleteDTO, ParentGoalSportDTO } from "@/lib/parent-goals.server";
@@ -72,6 +73,8 @@ export const teamPlanStatusSchema = z.object({
   hasBillingAccount: z.boolean(),
   // Optional so an app built against this contract still reads a server from before PRD #70.
   appStoreBilled: z.boolean().optional(),
+  /** Google Play bills the plan in force (Android PRD §6.8); optional for the same reason. */
+  playBilled: z.boolean().optional(),
 }) satisfies z.ZodType<TeamPlanStatusDTO>;
 
 /** The web's Team page, where billing is managed (PRD §6.8 rule 3: shown only on the US storefront). */
@@ -79,4 +82,8 @@ export const parentTeamPlanResponseSchema = teamPlanStatusSchema.extend({
   manageUrl: z.string(),
   /** The Team plan Apple bills, live or in billing retry (PRD #70); null when there is none. */
   appStore: appStorePlanSchema.nullable().optional(),
+  /** The Team plan Google Play bills (Android PRD §6.8 D); null when there is none. */
+  googlePlay: playPlanSchema.nullable().optional(),
+  /** Who bills the plan in force: web, apple, google_play, or null. */
+  billedBy: billedBySchema.optional(),
 });

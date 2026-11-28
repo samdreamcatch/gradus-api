@@ -77,6 +77,9 @@
                     },
                     "appStorePurchases": {
                       "type": "boolean"
+                    },
+                    "playPurchases": {
+                      "type": "boolean"
                     }
                   },
                   "required": [
@@ -765,6 +768,104 @@
                   },
                   "required": [
                     "invoiceCurrency"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/me/play/purchases": {
+      "post": {
+        "operationId": "recordPlayPurchases",
+        "summary": "Record the caller's Google Play subscription purchases",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "purchases": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "purchaseToken": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 1024
+                        },
+                        "productId": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 200
+                        }
+                      },
+                      "required": [
+                        "purchaseToken",
+                        "productId"
+                      ]
+                    },
+                    "minItems": 1,
+                    "maxItems": 20
+                  }
+                },
+                "required": [
+                  "purchases"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "results": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "purchaseToken": {
+                            "type": "string"
+                          },
+                          "productId": {
+                            "type": "string"
+                          },
+                          "outcome": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "purchaseToken",
+                          "productId",
+                          "outcome"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "results"
                   ]
                 }
               }
@@ -18950,6 +19051,9 @@
                     "appStoreBilled": {
                       "type": "boolean"
                     },
+                    "playBilled": {
+                      "type": "boolean"
+                    },
                     "manageUrl": {
                       "type": "string"
                     },
@@ -18996,6 +19100,69 @@
                         "sandbox",
                         "inForce",
                         "webPlanParked"
+                      ]
+                    },
+                    "googlePlay": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "properties": {
+                        "productId": {
+                          "type": "string"
+                        },
+                        "basePlanId": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "status": {
+                          "type": "string"
+                        },
+                        "accessEndsAt": {
+                          "type": "string"
+                        },
+                        "autoRenew": {
+                          "type": "boolean"
+                        },
+                        "nextProductId": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "test": {
+                          "type": "boolean"
+                        },
+                        "inForce": {
+                          "type": "boolean"
+                        },
+                        "webPlanParked": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "productId",
+                        "basePlanId",
+                        "status",
+                        "accessEndsAt",
+                        "autoRenew",
+                        "nextProductId",
+                        "test",
+                        "inForce",
+                        "webPlanParked"
+                      ]
+                    },
+                    "billedBy": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "enum": [
+                        "web",
+                        "apple",
+                        "google_play"
                       ]
                     }
                   },
@@ -19900,6 +20067,69 @@
                         "sandbox",
                         "inForce",
                         "webPlanParked"
+                      ]
+                    },
+                    "googlePlay": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "properties": {
+                        "productId": {
+                          "type": "string"
+                        },
+                        "basePlanId": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "status": {
+                          "type": "string"
+                        },
+                        "accessEndsAt": {
+                          "type": "string"
+                        },
+                        "autoRenew": {
+                          "type": "boolean"
+                        },
+                        "nextProductId": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "test": {
+                          "type": "boolean"
+                        },
+                        "inForce": {
+                          "type": "boolean"
+                        },
+                        "webPlanParked": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "productId",
+                        "basePlanId",
+                        "status",
+                        "accessEndsAt",
+                        "autoRenew",
+                        "nextProductId",
+                        "test",
+                        "inForce",
+                        "webPlanParked"
+                      ]
+                    },
+                    "billedBy": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "enum": [
+                        "web",
+                        "apple",
+                        "google_play"
                       ]
                     }
                   },

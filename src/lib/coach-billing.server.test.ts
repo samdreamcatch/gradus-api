@@ -1,7 +1,13 @@
 import { describe, expect, it } from "bun:test";
 import { ApiError } from "./api/errors";
 import type { CoachProfileDTO } from "./coach-profile-types";
-import { BILLING_MANAGE_URL, BILLING_PAYWALL_URL, billingManageUrl, getCoachBilling, toCoachBilling } from "./coach-billing.server";
+import {
+  BILLING_MANAGE_URL,
+  BILLING_PAYWALL_URL,
+  billingManageUrl,
+  getCoachBilling,
+  toCoachBilling,
+} from "./coach-billing.server";
 
 /**
  * A chainable fake that records every `table.method` call: `rows[table]`
@@ -30,7 +36,16 @@ function fakeClient(
     return self;
   };
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  return { client: { from: (table: string) => chain(table), rpc: async (name: string) => { calls.push(`rpc.${name}`); return { data: effectiveTier, error: null }; } } as any, calls };
+  return {
+    client: {
+      from: (table: string) => chain(table),
+      rpc: async (name: string) => {
+        calls.push(`rpc.${name}`);
+        return { data: effectiveTier, error: null };
+      },
+    } as any,
+    calls,
+  };
 }
 
 async function caught(run: () => Promise<unknown>): Promise<ApiError | null> {
@@ -95,19 +110,64 @@ describe("toCoachBilling", () => {
       promoPercentOff: 20,
       manageUrl: BILLING_MANAGE_URL,
       appStore: null,
+      googlePlay: null,
+      billedBy: "web",
     });
     expect("promoCode" in billing).toBe(false);
     expect("id" in billing).toBe(false);
   });
 
   it("links the settings portal only for a live paid subscription, the paywall otherwise", () => {
-    expect(billingManageUrl({ entitlement: "paid", hasStripeCustomer: true, subscriptionStatus: "active" })).toBe(BILLING_MANAGE_URL);
-    expect(billingManageUrl({ entitlement: "paid", hasStripeCustomer: true, subscriptionStatus: "past_due" })).toBe(BILLING_MANAGE_URL);
-    expect(billingManageUrl({ entitlement: "paid", hasStripeCustomer: true, subscriptionStatus: "canceled" })).toBe(BILLING_PAYWALL_URL);
-    expect(billingManageUrl({ entitlement: "paid", hasStripeCustomer: false, subscriptionStatus: "active" })).toBe(BILLING_PAYWALL_URL);
-    expect(billingManageUrl({ entitlement: "pending", hasStripeCustomer: false, subscriptionStatus: null })).toBe(BILLING_PAYWALL_URL);
-    expect(billingManageUrl({ entitlement: "promo_free", hasStripeCustomer: false, subscriptionStatus: null })).toBe(BILLING_PAYWALL_URL);
-    expect(toCoachBilling({ ...profile, entitlement: "promo_free", hasStripeCustomer: false, subscriptionStatus: null }).manageUrl).toBe(BILLING_PAYWALL_URL);
+    expect(
+      billingManageUrl({
+        entitlement: "paid",
+        hasStripeCustomer: true,
+        subscriptionStatus: "active",
+      }),
+    ).toBe(BILLING_MANAGE_URL);
+    expect(
+      billingManageUrl({
+        entitlement: "paid",
+        hasStripeCustomer: true,
+        subscriptionStatus: "past_due",
+      }),
+    ).toBe(BILLING_MANAGE_URL);
+    expect(
+      billingManageUrl({
+        entitlement: "paid",
+        hasStripeCustomer: true,
+        subscriptionStatus: "canceled",
+      }),
+    ).toBe(BILLING_PAYWALL_URL);
+    expect(
+      billingManageUrl({
+        entitlement: "paid",
+        hasStripeCustomer: false,
+        subscriptionStatus: "active",
+      }),
+    ).toBe(BILLING_PAYWALL_URL);
+    expect(
+      billingManageUrl({
+        entitlement: "pending",
+        hasStripeCustomer: false,
+        subscriptionStatus: null,
+      }),
+    ).toBe(BILLING_PAYWALL_URL);
+    expect(
+      billingManageUrl({
+        entitlement: "promo_free",
+        hasStripeCustomer: false,
+        subscriptionStatus: null,
+      }),
+    ).toBe(BILLING_PAYWALL_URL);
+    expect(
+      toCoachBilling({
+        ...profile,
+        entitlement: "promo_free",
+        hasStripeCustomer: false,
+        subscriptionStatus: null,
+      }).manageUrl,
+    ).toBe(BILLING_PAYWALL_URL);
   });
 });
 
@@ -153,9 +213,14 @@ describe("getCoachBilling", () => {
       { coach_levels: [] },
       { coach_athletes: 7 },
     );
-    const admin = fakeClient({
-      promo_codes: { label: "Spring 20% off", percent_off: 20, active: true },
-    }, {}, {}, "club");
+    const admin = fakeClient(
+      {
+        promo_codes: { label: "Spring 20% off", percent_off: 20, active: true },
+      },
+      {},
+      {},
+      "club",
+    );
     const billing = await getCoachBilling({
       userId: "u",
       supabase: supabase.client,
@@ -181,6 +246,8 @@ describe("getCoachBilling", () => {
       promoPercentOff: 20,
       manageUrl: BILLING_MANAGE_URL,
       appStore: null,
+      googlePlay: null,
+      billedBy: "web",
     });
     expect(admin.calls.filter((c) => c.endsWith(".insert"))).toEqual([]);
   });

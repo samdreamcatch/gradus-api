@@ -6,6 +6,7 @@ export type Row = Record<string, any>;
 
 const UNIQUE: Record<string, string[]> = {
   app_store_subscriptions: ["original_transaction_id", "environment"],
+  play_subscriptions: ["purchase_token"],
   billing_events: ["stripe_event_id"],
 };
 const DEFAULTS: Record<string, Row> = {
@@ -25,6 +26,34 @@ const DEFAULTS: Record<string, Row> = {
     previous_plan: null,
     prior_entitlement: null,
     version: 1,
+  },
+  play_subscriptions: {
+    linked_purchase_token: null,
+    superseded_by: null,
+    user_id: null,
+    account_token: null,
+    base_plan_id: null,
+    offer_id: null,
+    next_product_id: null,
+    started_at: null,
+    expires_at: null,
+    auto_renew: null,
+    trialing: false,
+    acknowledged: false,
+    refused_at: null,
+    refusal_reason: null,
+    refund_revoked_at: null,
+    expired_purchase_token: null,
+    expired_account_token: null,
+    replaced_at: null,
+    revoked_at: null,
+    latest_order_id: null,
+    projected: false,
+    projected_columns: null,
+    displaced_web: null,
+    prior_entitlement: null,
+    version: 1,
+    checked_at: null,
   },
 };
 
@@ -122,18 +151,28 @@ export function fakeAdmin(seed: Record<string, Row[]>, opts: FakeOptions = {}) {
     };
     return api;
   }
-  // `commit_app_store_projection`, as the migration defines it.
+  // `commit_store_projection` (and its predecessor `commit_app_store_projection`),
+  // as the migrations define them. `missing` may name either function.
   async function rpc(name: string, p: any) {
-    if (name !== "commit_app_store_projection") return { data: null, error: null };
+    if (name !== "commit_app_store_projection" && name !== "commit_store_projection") {
+      return { data: null, error: null };
+    }
+    if (opts.missing?.includes(name)) {
+      return { data: null, error: { code: "PGRST202", message: `function ${name} not found` } };
+    }
     const table = p.p_role === "coach" ? "coach_profiles" : "parent_profiles";
     opts.beforeWrite?.(table, "rpc", tables, p.p_profile);
     const rowOf = (r: any) =>
-      (tables.app_store_subscriptions ?? []).find(
-        (x) =>
-          x.original_transaction_id === r.original_transaction_id &&
-          x.environment === r.environment &&
-          x.user_id === p.p_user_id,
-      );
+      (r.store ?? "apple") === "google_play"
+        ? (tables.play_subscriptions ?? []).find(
+            (x) => x.purchase_token === r.purchase_token && x.user_id === p.p_user_id,
+          )
+        : (tables.app_store_subscriptions ?? []).find(
+            (x) =>
+              x.original_transaction_id === r.original_transaction_id &&
+              x.environment === r.environment &&
+              x.user_id === p.p_user_id,
+          );
     if (p.p_rows.some((r: any) => rowOf(r)?.version !== r.version)) {
       return { data: false, error: null };
     }

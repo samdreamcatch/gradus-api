@@ -3,6 +3,8 @@ import { defineApiRoute } from "@/lib/api/define-route";
 import { requireContext } from "@/lib/api/auth";
 import { parentTeamPlanResponseSchema } from "@/lib/api/family-goals-schema";
 import { appStorePlan } from "@/lib/app-store-subscriptions.server";
+import { billedByFrom } from "@/lib/billed-by";
+import { playPlan } from "@/lib/play-subscriptions.server";
 import { getTeamPlanStatus } from "@/lib/team.server";
 
 /**
@@ -25,11 +27,27 @@ export const Route = createFileRoute("/api/v1/parent/team/")({
       handler: async ({ ctx }) => {
         const { userId, supabase, admin } = requireContext(ctx);
         const appStoreRead = appStorePlan(admin, userId, "team");
-        const [status, appStore] = await Promise.all([
-          getTeamPlanStatus({ userId, supabase, appStore: appStoreRead }),
+        const playRead = playPlan(admin, userId, "team");
+        const [status, appStore, googlePlay] = await Promise.all([
+          getTeamPlanStatus({ userId, supabase, appStore: appStoreRead, googlePlay: playRead }),
           appStoreRead,
+          playRead,
         ]);
-        return { ...status, manageUrl: MANAGE_URL, appStore };
+        return {
+          ...status,
+          manageUrl: MANAGE_URL,
+          appStore,
+          googlePlay,
+          billedBy: billedByFrom({
+            appStore,
+            googlePlay,
+            webLive:
+              status.hasBillingAccount &&
+              status.active &&
+              !status.appStoreBilled &&
+              !status.playBilled,
+          }),
+        };
       },
     }),
   },
