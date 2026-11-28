@@ -238,7 +238,7 @@ Every step here is Mariah's, in App Store Connect unless it says otherwise.
 | 7 | Users and Access → Integrations → **In-App Purchase** key | `.p8`, Key ID, Issuer ID → Lovable secrets `APPLE_IAP_KEY_P8`, `APPLE_IAP_KEY_ID`, `APPLE_IAP_ISSUER_ID` |
 | 8 | App Information → **App Store Server Notifications**: Version 2, production and sandbox, `https://gradus.training/api/public/webhooks/app-store` | Same URL as `RESCIND_CONSENT`; confirm both fields are filled |
 | 9 | **Sandbox testers** | One coach, one parent |
-| 10 | Offer codes: a three-months-free Coach Pro code for founding coaches (new subscribers; one-time-use codes), and one per "months free" promo still in use | The offer and sandbox codes can be set up at any time; real codes need an approved product and the app on the store. Lifetime percent-off promos have no Apple equivalent and stay on the web |
+| 10 | Offer codes: a three-months-free Coach Pro code for founding coaches (new subscribers; one-time-use codes), and one per "months free" promo still in use | The offer and sandbox codes can be set up at any time; real codes need an approved product and the app on the store. Lifetime promo codes are 100% off and grant free access on the server, so they need no Apple code |
 | 11 | Lovable: apply the migration, publish, then set `APPLE_IAP_ENABLED=true` | Turn it on before submitting, so the reviewer sees the paywall. Turning it off hides every offer at the next launch and takes nothing from people who already pay through Apple (PRD §6.8 B 1) |
 | 12 | New version: attach all six subscriptions to it, new description and note 1, submit | The first subscriptions must be submitted with a new app version |
 

@@ -34,6 +34,13 @@ export interface ClubRemovalEmailProps {
   orgName: string;
   /** Human date the free window ends, e.g. "November 19". */
   freeUntil: string;
+  /**
+   * `web`: free window, then the web paywall. `app`: free window, then the
+   * iPhone app (plans are sold only there, 2026-11-27). `apple`: billed
+   * through Apple, so no free window and nothing to buy.
+   */
+  variant?: "web" | "app" | "apple";
+  appStoreUrl?: string;
   billingUrl?: string;
   siteUrl?: string;
   copyOverrides?: Record<string, string>;
@@ -51,6 +58,8 @@ export const ClubRemovalEmail = ({
   firstName,
   orgName,
   freeUntil,
+  variant = "web",
+  appStoreUrl = "https://apps.apple.com/us/app/gradus-training/id6816124994",
   billingUrl = "https://gradus.training/coach/paywall",
   siteUrl = "https://gradus.training",
   copyOverrides,
@@ -63,11 +72,19 @@ export const ClubRemovalEmail = ({
     billingUrl,
     siteUrl,
   };
+  const preview = variant === "apple" ? c.previewAppleBilled : c.preview;
+  const body = variant === "apple" ? c.bodyAppleBilled : variant === "app" ? c.bodyInApp : c.body;
+  const cta =
+    variant === "apple"
+      ? null
+      : variant === "app"
+        ? { href: appStoreUrl, label: c.ctaLabelInApp }
+        : { href: billingUrl, label: c.ctaLabel };
 
   return (
     <Html lang="en" dir="ltr">
       <Head />
-      <Preview>{renderTemplateString(c.preview, vars)}</Preview>
+      <Preview>{renderTemplateString(preview, vars)}</Preview>
       <Body style={main}>
         <PageShell>
           <Container style={container}>
@@ -76,12 +93,14 @@ export const ClubRemovalEmail = ({
               <Text style={eyebrow}>{renderTemplateString(c.eyebrow, vars)}</Text>
               <Heading style={h1}>{renderTemplateString(c.heading, vars)}</Heading>
               <Text style={text}>{parse(renderTemplateString(c.intro, vars))}</Text>
-              <Text style={text}>{parse(renderTemplateString(c.body, vars))}</Text>
-              <div style={buttonWrap}>
-                <Button style={button} href={billingUrl}>
-                  {renderTemplateString(c.ctaLabel, vars)}
-                </Button>
-              </div>
+              <Text style={text}>{parse(renderTemplateString(body, vars))}</Text>
+              {cta && (
+                <div style={buttonWrap}>
+                  <Button style={button} href={cta.href}>
+                    {renderTemplateString(cta.label, vars)}
+                  </Button>
+                </div>
+              )}
               <Text style={sign}>{renderTemplateString(c.signOff, vars)}</Text>
               <Hr style={divider} />
               <Text style={footer}>

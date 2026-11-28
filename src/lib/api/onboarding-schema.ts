@@ -130,6 +130,8 @@ export const promoValidationSchema = z.union([
     percentOff: z.number(),
     duration: z.enum(["forever", "repeating"]),
     durationInMonths: z.number().nullable(),
+    /** True when applying the code grants free access on the server (lifetime 100% off, valid on Coach). */
+    lifetimeFree: z.boolean().optional(),
   }),
 ]) satisfies z.ZodType<PromoValidation>;
 
@@ -168,7 +170,7 @@ export const claimOrganizationResultSchema = z.object({
   appStoreBilled: z
     .object({ productId: z.string(), accessEndsAt: z.string(), autoRenew: z.boolean() })
     .nullable()
-      .optional(),
+    .optional(),
 });
 
 export const subscriptionOutcomeSchema = z.union([

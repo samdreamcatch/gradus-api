@@ -253,6 +253,30 @@ describe("second review", () => {
     admin.tables.app_store_subscriptions[0].auto_renew = false;
     expect(await webCheckoutRefusal(admin, COACH_USER, "coach")).toBeNull();
   });
+  it("while the app sells, web checkout refuses everyone new; off, it sells as before", async () => {
+    const { webCheckoutRefusal, WEB_CHECKOUT_CLOSED_MESSAGE } =
+      await import("./app-store-guards.server");
+    const admin = seed();
+    const on = { APPLE_IAP_ENABLED: "true" } as NodeJS.ProcessEnv;
+    const off = {} as NodeJS.ProcessEnv;
+    expect(await webCheckoutRefusal(admin, COACH_USER, "coach", on)).toBe(
+      WEB_CHECKOUT_CLOSED_MESSAGE,
+    );
+    expect(await webCheckoutRefusal(admin, COACH_USER, "team", on)).toBe(
+      WEB_CHECKOUT_CLOSED_MESSAGE,
+    );
+    expect(await webCheckoutRefusal(admin, COACH_USER, "coach", off)).toBeNull();
+  });
+  it("leaving a club with an Apple plan already cancelled keeps the free days for after it ends", async () => {
+    const { clearOrganizationLink } = await import("./orgs.server");
+    const admin = seed({ entitlement: "club_covered", organization_id: "org-1" });
+    await buy(admin, COACH_USER, tx());
+    admin.tables.app_store_subscriptions[0].auto_renew = false;
+    await clearOrganizationLink({ supabase: admin, admin, userId: COACH_USER } as any);
+    expect(coach(admin).organization_id).toBeNull();
+    expect(coach(admin).free_access_until).not.toBeNull();
+    expect(coach(admin).entitlement).toBe("paid");
+  });
   it("leaving a club while paying Apple gives no free days to outlast it", async () => {
     const { leaveClubForAppStorePlan } = await import("./orgs.server");
     const admin = seed({ entitlement: "club_covered", organization_id: "org-1" });

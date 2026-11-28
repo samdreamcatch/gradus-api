@@ -5,7 +5,7 @@
  * refused and nothing is skipped.
  */
 import type { supabaseAdmin } from "@/integrations/supabase/client.server";
-import { isCoachPlan } from "./app-store-products";
+import { appStorePurchasesEnabled, isCoachPlan } from "./app-store-products";
 import {
   isLive,
   pickLive,
@@ -31,6 +31,14 @@ export const APP_STORE_RETRYING_MESSAGE =
 /** What the web says to someone whose plan Apple bills. */
 export const APP_STORE_BILLED_MESSAGE =
   "Your plan is billed through Apple. To change or cancel it, open Settings on your iPhone, tap your name, then Subscriptions.";
+
+/**
+ * What web checkout says while the app sells (2026-11-27, Mariah: every new
+ * consumer plan is bought through Apple; web billing stays only for people
+ * who already pay there, who switch plans and manage billing as before).
+ */
+export const WEB_CHECKOUT_CLOSED_MESSAGE =
+  "New plans are sold in the Gradus iPhone app. Download Gradus from the App Store and subscribe there.";
 
 /** Error code the API answers with when an action needs a web plan and Apple bills this one. */
 export const APP_STORE_BILLED_CODE = "app_store_billed";
@@ -160,15 +168,22 @@ export async function chargingAppStorePlan(
   return plan.status === "billing_retry" && plan.autoRenew ? plan : null;
 }
 
-/** Why web checkout refuses this person, or null (§6.8 B 4). */
+/**
+ * Why web checkout refuses this person, or null (§6.8 B 4). While the app
+ * sells (`APPLE_IAP_ENABLED`), nobody starts a new web plan; tied to the
+ * switch so the web keeps selling until the build that sells is live.
+ */
 export async function webCheckoutRefusal(
   admin: Admin,
   userId: string,
   kind: "coach" | "team",
+  env: NodeJS.ProcessEnv = process.env,
 ): Promise<string | null> {
   const plan = await chargingAppStorePlan(admin, userId, kind);
-  if (!plan) return null;
-  return plan.status === "billing_retry" ? APP_STORE_RETRYING_MESSAGE : APP_STORE_BILLED_MESSAGE;
+  if (plan) {
+    return plan.status === "billing_retry" ? APP_STORE_RETRYING_MESSAGE : APP_STORE_BILLED_MESSAGE;
+  }
+  return appStorePurchasesEnabled(env) ? WEB_CHECKOUT_CLOSED_MESSAGE : null;
 }
 
 /** After anything else wrote the billing columns: let an App Store plan take over or step back. */

@@ -10,6 +10,7 @@ import { z } from "zod";
 import type { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { SPORT_KEYS } from "@/lib/coach-sports";
 import { ApiError } from "./api/errors";
+import { isReservedPromoCode } from "./paywall-flag";
 import { dbError } from "./db-error";
 import {
   currentGoalValues,
@@ -601,7 +602,9 @@ export async function getOrCreateParentInviteCode(ctx: ParentContext): Promise<{
   if (parent.error) dbError(parent.error);
   if (!parent.data) throw unprocessable("Parent profile not found.");
   const parentId = parent.data.id;
-  const inviterPromo = parent.data.promo_code ?? null;
+  const inviterPromo = isReservedPromoCode(parent.data.promo_code)
+    ? null
+    : (parent.data.promo_code ?? null);
 
   const existing = await admin
     .from("parent_invite_codes")

@@ -204,9 +204,12 @@ export const removeCoachFromOrg = createServerFn({ method: "POST" })
     // Detach, grant the 90-day free window, and stash WELCOME_BACK so the
     // paywall pre-applies the discount if they upgrade.
     // Paying Apple: that plan takes over, with no free days (PRD #70, §6.8 B 8).
-    const { liveAppStorePlan } = await import("./app-store-guards.server");
-    const paysApple =
-      !!coach.data.user_id && !!(await liveAppStorePlan(supabaseAdmin, coach.data.user_id, "coach"));
+    // A plan already cancelled ends soon, so it gets the free days like anyone else.
+    const { liveAppStorePlan, settleAppStorePlan } = await import("./app-store-guards.server");
+    const applePlan = coach.data.user_id
+      ? await liveAppStorePlan(supabaseAdmin, coach.data.user_id, "coach")
+      : null;
+    const paysApple = !!applePlan?.autoRenew;
     let freeUntil: string | null = null;
     if (paysApple) {
       const { leaveClubForAppStorePlan } = await import("./orgs.server");
@@ -216,6 +219,8 @@ export const removeCoachFromOrg = createServerFn({ method: "POST" })
       ({ freeUntil } = await applyClubExitGrace(supabaseAdmin as any, coach.data.id, {
         existingPromoCode: coach.data.promo_code ?? null,
       }));
+      // A cancelled Apple plan still in force stays on the profile until it ends.
+      if (applePlan) await settleAppStorePlan(supabaseAdmin, coach.data.user_id);
     }
 
     // Let them know — best-effort, never blocks the removal.
@@ -231,14 +236,17 @@ export const removeCoachFromOrg = createServerFn({ method: "POST" })
           .maybeSingle(),
       ]);
       const email = userRes?.user?.email;
-      // A coach paying Apple keeps that plan and gets no free days to announce.
-      if (email && freeUntil) {
+      // A coach paying Apple keeps that plan: told so, with no free days.
+      if (email && (freeUntil || paysApple)) {
         const { sendClubRemovalNotice } = await import("./club-emails.server");
+        const { appStorePurchasesEnabled } = await import("./app-store-products");
         await sendClubRemovalNotice({
           to: email,
           firstName: coach.data.first_name ?? null,
           orgName: org.data?.name ?? "your club",
           freeUntilIso: freeUntil,
+          appleBilled: paysApple,
+          appSells: appStorePurchasesEnabled(),
         });
       }
     } catch (e) {
@@ -317,7 +325,9 @@ export const createOrgCoachInvite = createServerFn({ method: "POST" })
         phone: z.string().trim().max(32).optional().or(z.literal("")),
         sports: z.array(z.string().min(1).max(64)).max(30).default([]),
         levels: z
-          .array(z.object({ sport: z.string().min(1).max(64), levelKey: z.string().min(1).max(64) }))
+          .array(
+            z.object({ sport: z.string().min(1).max(64), levelKey: z.string().min(1).max(64) }),
+          )
           .max(200)
           .default([]),
       })
@@ -512,13 +522,11 @@ export const acceptOrgCoachInvite = createServerFn({ method: "POST" })
     if (accepted.error) dbError(accepted.error);
 
     // Pre-fill the levels the club chose, without overwriting sports the coach already set.
-    const invitedLevels = (invite.data.levels as { sport: string; levelKey: string }[] | null) ?? [];
+    const invitedLevels =
+      (invite.data.levels as { sport: string; levelKey: string }[] | null) ?? [];
     const coachId = coach.data.id;
     if (invitedLevels.length) {
-      const held = await supabaseAdmin
-        .from("coach_levels")
-        .select("sport")
-        .eq("coach_id", coachId);
+      const held = await supabaseAdmin.from("coach_levels").select("sport").eq("coach_id", coachId);
       if (held.error) dbError(held.error);
       const heldSports = new Set((held.data ?? []).map((r) => r.sport));
       const { SPORTS } = await import("./coach-sports");

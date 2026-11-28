@@ -37,6 +37,7 @@ import { groupedSlotTimes, groupFlag, replaceFamilySlots } from "./lesson-group-
 import { currentGoalValues, recordGoalsChange } from "./goals-history.server";
 import { ensureStarterPrograms } from "./starter-programs.server";
 import { guardianAthleteAccess, resolveAthleteAccess } from "./team.server";
+import { isReservedPromoCode } from "./paywall-flag";
 
 type Admin = typeof supabaseAdmin;
 
@@ -401,7 +402,7 @@ export async function getParentSettings(ctx: ParentSettingsContext): Promise<Par
           parent_id: parent.id,
           athlete_id: a.id,
           code,
-          promo_code: parent.promo_code,
+          promo_code: isReservedPromoCode(parent.promo_code) ? null : parent.promo_code,
         })
         .select("code")
         .maybeSingle();
@@ -902,7 +903,7 @@ export async function addParentAthlete(
         parent_id: parent.id,
         athlete_id: ins.data.id,
         code,
-        promo_code: parent.promo_code,
+        promo_code: isReservedPromoCode(parent.promo_code) ? null : parent.promo_code,
       });
       if (!c.error) break;
     }

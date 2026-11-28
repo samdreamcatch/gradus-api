@@ -14,6 +14,7 @@ import type { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { ApiError } from "./api/errors";
 import { inBackground } from "./background";
 import { dbError } from "./db-error";
+import { isReservedPromoCode } from "./paywall-flag";
 import { notifyUsers, parentUserId } from "./push-notify.server";
 import { checkRosterRoom } from "./roster-limits";
 
@@ -132,7 +133,7 @@ export async function resolveInviteCode(
       .select("code, active")
       .eq("code", promo)
       .maybeSingle();
-    return row?.active ? row.code : null;
+    return row?.active && !isReservedPromoCode(row.code) ? row.code : null;
   };
 
   if (coach.data) return { kind: "coach", valid: true, promoCode: null };
@@ -287,7 +288,11 @@ export async function claimParentInvite(
   // Propagate the inviter's promo code onto the coach's own row so it
   // becomes their attribution + auto-applies at Stripe checkout.
   // First-invite-wins: only stamp when the coach doesn't already have one.
-  if (inviteRow.data.promo_code && !coach.data.promo_code) {
+  if (
+    inviteRow.data.promo_code &&
+    !isReservedPromoCode(inviteRow.data.promo_code) &&
+    !coach.data.promo_code
+  ) {
     await admin
       .from("coach_profiles")
       .update({ promo_code: inviteRow.data.promo_code })
@@ -441,7 +446,11 @@ export async function claimAdultAthleteInvite(
 
   // Propagate the athlete's promo code onto the coach for attribution and
   // Stripe checkout discount. First-invite-wins.
-  if (inviteRow.data.promo_code && !coach.data.promo_code) {
+  if (
+    inviteRow.data.promo_code &&
+    !isReservedPromoCode(inviteRow.data.promo_code) &&
+    !coach.data.promo_code
+  ) {
     await admin
       .from("coach_profiles")
       .update({ promo_code: inviteRow.data.promo_code })

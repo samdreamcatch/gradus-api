@@ -16,6 +16,15 @@
  *  so old rows still recognize as founding for one release. */
 export const FOUNDING_COACH_PROMO_CODE = "FOUNDING_COACH";
 
+/**
+ * Codes nobody can enter. FOUNDING_COACH is given to every coach who joined
+ * before the founding cutoff, by date (`founding_coach`); it is never typed in
+ * (Mariah, 2026-11-28). Typed, it is answered as an unknown code everywhere.
+ */
+export function isReservedPromoCode(code: string | null | undefined): boolean {
+  return (code ?? "").trim().toUpperCase() === FOUNDING_COACH_PROMO_CODE;
+}
+
 /** Any coach who onboards before this date is auto-granted Founding Coach. */
 export const FOUNDING_COACH_CUTOFF = new Date("2026-12-01T00:00:00Z");
 

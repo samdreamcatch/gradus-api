@@ -457,7 +457,9 @@ export async function clearOrganizationLink(
   }
 
   // Paying Apple: the plan takes over at once, with no free days to outlast it (§6.8 B 8).
-  if (await liveAppStorePlan(admin, userId, "coach")) {
+  // A plan already cancelled ends soon, so it gets the free days like anyone else.
+  const applePlan = await liveAppStorePlan(admin, userId, "coach");
+  if (applePlan?.autoRenew) {
     await leaveClubForAppStorePlan(admin, coach.data.id, userId);
     return { ok: true as const, welcomeBackGranted: false };
   }
@@ -468,6 +470,7 @@ export async function clearOrganizationLink(
     existingPromoCode: coach.data.promo_code ?? null,
     hasStripeCustomer: Boolean(coach.data.stripe_customer_id),
   });
+  if (applePlan) await settleAppStorePlan(admin, userId);
   return { ok: true as const, welcomeBackGranted };
 }
 

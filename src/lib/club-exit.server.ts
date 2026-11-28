@@ -27,7 +27,26 @@ export async function applyClubExitGrace(
   admin: AdminClient,
   coachId: string,
   opts: { existingPromoCode?: string | null; hasStripeCustomer?: boolean } = {},
-): Promise<{ freeUntil: string; welcomeBackGranted: boolean }> {
+): Promise<{ freeUntil: string | null; welcomeBackGranted: boolean }> {
+  // A lifetime 100%-off code: free for good, so no 90-day window to announce
+  // (2026-11-27, the code grants access with no purchase).
+  if (opts.existingPromoCode) {
+    const { isLifetimeFreeCodeName } = await import("./promo.server");
+    if (await isLifetimeFreeCodeName(admin as never, opts.existingPromoCode)) {
+      const { error } = await admin
+        .from("coach_profiles")
+        .update({
+          organization_id: null,
+          entitlement: "promo_free",
+          free_access_until: null,
+          subscription_tier: null,
+        })
+        .eq("id", coachId);
+      if (error) throw error;
+      return { freeUntil: null, welcomeBackGranted: false };
+    }
+  }
+
   const freeUntil = clubExitFreeUntil();
 
   // Only stash WELCOME_BACK when the coach has no promo of their own.

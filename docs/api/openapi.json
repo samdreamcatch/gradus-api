@@ -1997,6 +1997,9 @@
                             "number",
                             "null"
                           ]
+                        },
+                        "lifetimeFree": {
+                          "type": "boolean"
                         }
                       },
                       "required": [

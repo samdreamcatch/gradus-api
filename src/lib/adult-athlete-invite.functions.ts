@@ -3,6 +3,7 @@ import { getRequestIP, getRequestHeader } from "@tanstack/react-start/server";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { dbError } from "./db-error";
+import { isReservedPromoCode } from "./paywall-flag";
 import { ageInYears } from "./pending-athlete-dob";
 import {
   claimAdultAthleteInvite as claimAdultAthleteInviteShared,
@@ -75,7 +76,9 @@ export const getOrCreateAdultAthleteInviteCode = createServerFn({ method: "GET" 
     }
 
     const athleteId = me.data.id;
-    const inviterPromo = me.data.promo_code ?? null;
+    const inviterPromo = isReservedPromoCode(me.data.promo_code)
+      ? null
+      : (me.data.promo_code ?? null);
 
     const existing = await supabaseAdmin
       .from("adult_athlete_invite_codes")

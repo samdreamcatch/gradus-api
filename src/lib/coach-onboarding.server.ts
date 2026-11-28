@@ -13,7 +13,7 @@ import type { supabaseAdmin } from "@/integrations/supabase/client.server";
 import type { ApiContext } from "./api/auth";
 import { ApiError } from "./api/errors";
 import { dbError } from "./db-error";
-import { isFoundingCoachWindowOpen } from "./paywall-flag";
+import { isFoundingCoachWindowOpen, isReservedPromoCode } from "./paywall-flag";
 import {
   athleteLimitForTier,
   type CoachEffectiveTier,
@@ -94,6 +94,19 @@ export async function ensureCoachProfile(ctx: CoachContext) {
         .single();
       if (upd.error) dbError(upd.error);
       return upd.data;
+    }
+
+    // A lifetime 100%-off code on the profile grants free access with no
+    // checkout (2026-11-27); covers codes applied before that change.
+    if (existing.data.promo_code && !reviewWithoutPlan) {
+      const { grantLifetimeFreeAccess } = await import("./promo.server");
+      if (await grantLifetimeFreeAccess(admin, userId, existing.data as never)) {
+        return {
+          ...existing.data,
+          entitlement: "promo_free" as const,
+          free_access_until: null,
+        };
+      }
     }
 
     return existing.data;
@@ -186,7 +199,7 @@ export async function getCoachProfile(ctx: CoachContext): Promise<CoachProfileRe
   if (org.error) dbError(org.error);
   if (promo.error) dbError(promo.error);
 
-  const promoActive = promo.data?.active !== false;
+  const promoActive = promo.data?.active !== false && !isReservedPromoCode(profile.promo_code);
 
   const countRes = await supabase
     .from("coach_athletes")
@@ -295,7 +308,8 @@ export async function getCoachProfile(ctx: CoachContext): Promise<CoachProfileRe
       trialEndsAt: (profile.trial_ends_at as string | null) ?? null,
       currentPeriodEnd: (profile.current_period_end as string | null) ?? null,
       hasStripeCustomer: Boolean(profile.stripe_customer_id),
-      promoCode: profile.promo_code ?? null,
+      // FOUNDING_COACH is never shown or offered as a code (2026-11-28).
+      promoCode: isReservedPromoCode(profile.promo_code) ? null : (profile.promo_code ?? null),
       promoLabel: promoActive ? (promo.data?.label ?? null) : null,
       promoPercentOff: promoActive ? (promo.data?.percent_off ?? 0) : 0,
       effectiveTier,

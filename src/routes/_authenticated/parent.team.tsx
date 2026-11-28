@@ -18,6 +18,8 @@ import {
 } from "@/lib/parent-checkout.functions";
 import { CoachVisibilitySection } from "@/components/parent/coach-visibility-toggles";
 import { openExternal } from "@/lib/browser-actions";
+import { getWebCheckoutState } from "@/lib/web-checkout.functions";
+import { APP_STORE_URL } from "@/components/app-store-badges";
 
 type Interval = "month" | "year";
 
@@ -43,21 +45,18 @@ const TEAM_FEATURES = [
   "Connect your athlete's coaches",
 ];
 
-
 export const Route = createFileRoute("/_authenticated/parent/team")({
   head: () => ({
     meta: [
       { title: "Team plan — Gradus" },
       {
         name: "description",
-        content:
-          "Add another parent or guardian to your athlete and manage your Gradus Team plan.",
+        content: "Add another parent or guardian to your athlete and manage your Gradus Team plan.",
       },
       { property: "og:title", content: "Team plan — Gradus" },
       {
         property: "og:description",
-        content:
-          "Add another parent or guardian to your athlete and manage your Gradus Team plan.",
+        content: "Add another parent or guardian to your athlete and manage your Gradus Team plan.",
       },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
@@ -72,6 +71,12 @@ function ParentTeamPage() {
   const openPortal = useServerFn(createParentBillingPortalSession);
 
   const status = useQuery({ queryKey: ["team-plan-status"], queryFn: () => fetchStatus() });
+  const webCheckoutStateFn = useServerFn(getWebCheckoutState);
+  const webCheckoutState = useQuery({
+    queryKey: ["web-checkout-state"],
+    queryFn: () => webCheckoutStateFn(),
+    staleTime: 5 * 60_000,
+  });
 
   const [clientSecret, setClientSecret] = useState<string | null>(null);
   const [interval, setInterval] = useState<Interval>("month");
@@ -159,7 +164,8 @@ function ParentTeamPage() {
   // Billed through Apple (PRD #70): no plans to buy or billing to open here.
   const appStoreBilled = status.data?.appStoreBilled ?? false;
   const price = PRICE_MAP[interval];
-
+  // New plans are bought in the iPhone app while it sells (2026-11-27).
+  const webCheckoutClosed = Boolean(webCheckoutState.data?.closed);
 
   return (
     <>
@@ -210,7 +216,9 @@ function ParentTeamPage() {
             )}
           >
             <div className="flex items-baseline justify-between gap-1">
-              <h2 className="font-display text-lg text-text-primary sm:text-h3">One parent or guardian</h2>
+              <h2 className="font-display text-lg text-text-primary sm:text-h3">
+                One parent or guardian
+              </h2>
               {!planActive && (
                 <span className="rounded-full bg-accent/15 px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wider text-accent-ink sm:text-[10px] sm:tracking-widest">
                   CURRENT
@@ -307,10 +315,19 @@ function ParentTeamPage() {
                 onClick={() => void handlePortal()}
               >
                 <CreditCard className="h-4 w-4" />
-                <span className="ml-1">
-                  {busy === "portal" ? "Opening…" : "Manage billing"}
-                </span>
+                <span className="ml-1">{busy === "portal" ? "Opening…" : "Manage billing"}</span>
               </Button>
+            ) : webCheckoutClosed ? (
+              <>
+                <Button asChild className="mt-4 w-full text-xs sm:text-sm">
+                  <a href={APP_STORE_URL} target="_blank" rel="noopener noreferrer">
+                    Subscribe in the iPhone app
+                  </a>
+                </Button>
+                <p className="mt-2 text-center text-[11px] text-text-tertiary">
+                  Team is sold in the Gradus iPhone app.
+                </p>
+              </>
             ) : (
               <>
                 <Button

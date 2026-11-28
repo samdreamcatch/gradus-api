@@ -844,7 +844,7 @@ export const EMAIL_COPY_SCHEMA: Record<string, TemplateCopy> = {
     displayName: "Removed from club",
     category: "App",
     description:
-      "Sent to a coach when they leave, or are removed from, a club plan. Explains the 90-day free window and the WELCOME_BACK discount.",
+      "Sent to a coach when a club removes them from its plan. Explains the 90-day free window and the WELCOME_BACK discount; while plans are sold only in the iPhone app, points there instead; a coach billed through Apple hears that their plan carries on.",
     slots: [
       { key: "preview", label: "Inbox preview", kind: "text", variables: ["orgName"] },
       { key: "subject", label: "Subject line", kind: "text", variables: ["orgName"] },
@@ -868,6 +868,23 @@ export const EMAIL_COPY_SCHEMA: Record<string, TemplateCopy> = {
         variables: ["freeUntil"],
       },
       { key: "ctaLabel", label: "Button label", kind: "text" },
+      {
+        key: "bodyInApp",
+        label: "Secondary paragraph while plans are sold only in the iPhone app",
+        kind: "textarea",
+        variables: ["freeUntil"],
+      },
+      { key: "ctaLabelInApp", label: "Button label (App Store)", kind: "text" },
+      {
+        key: "previewAppleBilled",
+        label: "Inbox preview (plan billed through Apple)",
+        kind: "text",
+      },
+      {
+        key: "bodyAppleBilled",
+        label: "Secondary paragraph (plan billed through Apple)",
+        kind: "textarea",
+      },
       { key: "signOff", label: "Handwritten sign-off", kind: "text" },
       { key: "footer", label: "Fine-print footer", kind: "textarea" },
     ],
@@ -880,6 +897,12 @@ export const EMAIL_COPY_SCHEMA: Record<string, TemplateCopy> = {
         "You're no longer on <strong>{orgName}</strong>'s Gradus plan. Nothing has been deleted — your athletes, plans, and history are all still here.",
       body: "Your account stays free until <strong>{freeUntil}</strong>. After that, pick a Coach or Coach Pro plan to keep going — we've already applied your <strong>WELCOME_BACK</strong> discount, so your first 3 months are free when you upgrade.",
       ctaLabel: "See my plan options",
+      bodyInApp:
+        "Your account stays free until <strong>{freeUntil}</strong>. After that, choose Coach or Coach Pro in the Gradus iPhone app to keep going.",
+      ctaLabelInApp: "Get Gradus on the App Store",
+      previewAppleBilled: "Your Gradus plan carries on",
+      bodyAppleBilled:
+        "Your plan billed through Apple carries on, so nothing changes in what you can do. To change or cancel it, open Settings on your iPhone, tap your name, then Subscriptions.",
       signOff: "— The Gradus team",
       footer: "Questions? Just reply to this email.",
     },

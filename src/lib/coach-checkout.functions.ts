@@ -1,4 +1,4 @@
-import { FOUNDING_PRO_TRIAL_DAYS } from "@/lib/paywall-flag";
+import { FOUNDING_PRO_TRIAL_DAYS, isReservedPromoCode } from "@/lib/paywall-flag";
 import {
   type CheckoutPromo,
   PROMO_TRIAL_METADATA_KEY,
@@ -160,7 +160,7 @@ export const startCoachCheckout = createServerFn({ method: "POST" })
           .eq("code", data.promoCode)
           .maybeSingle();
         const row = typed.data;
-        if (!row || !row.active) {
+        if (!row || !row.active || isReservedPromoCode(row.code)) {
           return { error: "That promo code isn't valid." };
         }
         if (row.duration !== "repeating") {
@@ -189,12 +189,13 @@ export const startCoachCheckout = createServerFn({ method: "POST" })
           .eq("code", profile.promo_code)
           .maybeSingle();
         const promo = promoLookup.data;
-        // Honor both forever codes (FOUNDING_COACH) and repeating ones
+        // Honor forever codes and repeating ones
         // (WILSON / PRACTICE / WELCOME_BACK) that were attached to the
         // profile at signup or when leaving a club.
         if (
           promo &&
           promo.active &&
+          !isReservedPromoCode(promo.code) &&
           (promo.percent_off ?? 0) > 0 &&
           ["forever", "repeating"].includes(promo.duration ?? "forever")
         ) {
