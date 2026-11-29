@@ -1,4 +1,8 @@
 
+## Pending migrations — November 29
+- [x] Apply Live Board platform migration; iOS/Android constraint and platform-scoped unique key verified in the live database.
+- [ ] App Store subscriptions, Play subscriptions and Play age-signal installs: saved SQL introduces prohibited foreign keys to auth.users; blocked pending corrected account-linking definitions. Subscription jobs also require review of their 96-runs-per-day schedules before application.
+
 ## Pending migrations — November 25
 - [x] Complete the saved security re-check, including the previously held-back club-admin lookup restriction; database permissions and profile guards verified.
 - [x] Apply scheduled-job history cleanup; active five-minute schedule, 5,000-row batch limit and seven-day retention verified. Original SQL is preserved after the required scheduling-review comment; no application data or email changes.
