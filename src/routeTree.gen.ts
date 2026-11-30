@@ -146,6 +146,7 @@ import { Route as AuthenticatedParentSettingsAccountRouteImport } from './routes
 import { Route as AuthenticatedParentSettingsPaymentsRouteImport } from './routes/_authenticated/parent.settings_.payments'
 import { Route as ApiPublicBoardRefreshRouteImport } from './routes/api/public/board/refresh'
 import { Route as ApiPublicHooksBillingNoticesRouteImport } from './routes/api/public/hooks/billing-notices'
+import { Route as ApiPublicHooksCoachRemindersRouteImport } from './routes/api/public/hooks/coach-reminders'
 import { Route as ApiPublicHooksCompetitionRecapsRouteImport } from './routes/api/public/hooks/competition-recaps'
 import { Route as ApiPublicHooksConsentRetentionRouteImport } from './routes/api/public/hooks/consent-retention'
 import { Route as ApiPublicHooksErrorDigestRouteImport } from './routes/api/public/hooks/error-digest'
@@ -1188,6 +1189,12 @@ const ApiPublicHooksBillingNoticesRoute =
   ApiPublicHooksBillingNoticesRouteImport.update({
     id: '/api/public/hooks/billing-notices',
     path: '/api/public/hooks/billing-notices',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const ApiPublicHooksCoachRemindersRoute =
+  ApiPublicHooksCoachRemindersRouteImport.update({
+    id: '/api/public/hooks/coach-reminders',
+    path: '/api/public/hooks/coach-reminders',
     getParentRoute: () => rootRouteImport,
   } as any)
 const ApiPublicHooksCompetitionRecapsRoute =
@@ -2868,6 +2875,7 @@ export interface FileRoutesByFullPath {
   '/parent/settings/payments': typeof AuthenticatedParentSettingsPaymentsRoute
   '/api/public/board/refresh': typeof ApiPublicBoardRefreshRoute
   '/api/public/hooks/billing-notices': typeof ApiPublicHooksBillingNoticesRoute
+  '/api/public/hooks/coach-reminders': typeof ApiPublicHooksCoachRemindersRoute
   '/api/public/hooks/competition-recaps': typeof ApiPublicHooksCompetitionRecapsRoute
   '/api/public/hooks/consent-retention': typeof ApiPublicHooksConsentRetentionRoute
   '/api/public/hooks/error-digest': typeof ApiPublicHooksErrorDigestRoute
@@ -3278,6 +3286,7 @@ export interface FileRoutesByTo {
   '/parent/settings/payments': typeof AuthenticatedParentSettingsPaymentsRoute
   '/api/public/board/refresh': typeof ApiPublicBoardRefreshRoute
   '/api/public/hooks/billing-notices': typeof ApiPublicHooksBillingNoticesRoute
+  '/api/public/hooks/coach-reminders': typeof ApiPublicHooksCoachRemindersRoute
   '/api/public/hooks/competition-recaps': typeof ApiPublicHooksCompetitionRecapsRoute
   '/api/public/hooks/consent-retention': typeof ApiPublicHooksConsentRetentionRoute
   '/api/public/hooks/error-digest': typeof ApiPublicHooksErrorDigestRoute
@@ -3696,6 +3705,7 @@ export interface FileRoutesById {
   '/_authenticated/parent/settings_/payments': typeof AuthenticatedParentSettingsPaymentsRoute
   '/api/public/board/refresh': typeof ApiPublicBoardRefreshRoute
   '/api/public/hooks/billing-notices': typeof ApiPublicHooksBillingNoticesRoute
+  '/api/public/hooks/coach-reminders': typeof ApiPublicHooksCoachRemindersRoute
   '/api/public/hooks/competition-recaps': typeof ApiPublicHooksCompetitionRecapsRoute
   '/api/public/hooks/consent-retention': typeof ApiPublicHooksConsentRetentionRoute
   '/api/public/hooks/error-digest': typeof ApiPublicHooksErrorDigestRoute
@@ -4114,6 +4124,7 @@ export interface FileRouteTypes {
     | '/parent/settings/payments'
     | '/api/public/board/refresh'
     | '/api/public/hooks/billing-notices'
+    | '/api/public/hooks/coach-reminders'
     | '/api/public/hooks/competition-recaps'
     | '/api/public/hooks/consent-retention'
     | '/api/public/hooks/error-digest'
@@ -4524,6 +4535,7 @@ export interface FileRouteTypes {
     | '/parent/settings/payments'
     | '/api/public/board/refresh'
     | '/api/public/hooks/billing-notices'
+    | '/api/public/hooks/coach-reminders'
     | '/api/public/hooks/competition-recaps'
     | '/api/public/hooks/consent-retention'
     | '/api/public/hooks/error-digest'
@@ -4941,6 +4953,7 @@ export interface FileRouteTypes {
     | '/_authenticated/parent/settings_/payments'
     | '/api/public/board/refresh'
     | '/api/public/hooks/billing-notices'
+    | '/api/public/hooks/coach-reminders'
     | '/api/public/hooks/competition-recaps'
     | '/api/public/hooks/consent-retention'
     | '/api/public/hooks/error-digest'
@@ -5274,6 +5287,7 @@ export interface RootRouteChildren {
   LovableEmailSuppressionRoute: typeof LovableEmailSuppressionRoute
   ApiPublicBoardRefreshRoute: typeof ApiPublicBoardRefreshRoute
   ApiPublicHooksBillingNoticesRoute: typeof ApiPublicHooksBillingNoticesRoute
+  ApiPublicHooksCoachRemindersRoute: typeof ApiPublicHooksCoachRemindersRoute
   ApiPublicHooksCompetitionRecapsRoute: typeof ApiPublicHooksCompetitionRecapsRoute
   ApiPublicHooksConsentRetentionRoute: typeof ApiPublicHooksConsentRetentionRoute
   ApiPublicHooksErrorDigestRoute: typeof ApiPublicHooksErrorDigestRoute
@@ -6509,6 +6523,13 @@ declare module '@tanstack/react-router' {
       path: '/api/public/hooks/billing-notices'
       fullPath: '/api/public/hooks/billing-notices'
       preLoaderRoute: typeof ApiPublicHooksBillingNoticesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/public/hooks/coach-reminders': {
+      id: '/api/public/hooks/coach-reminders'
+      path: '/api/public/hooks/coach-reminders'
+      fullPath: '/api/public/hooks/coach-reminders'
+      preLoaderRoute: typeof ApiPublicHooksCoachRemindersRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/public/hooks/competition-recaps': {
@@ -8828,6 +8849,7 @@ const rootRouteChildren: RootRouteChildren = {
   LovableEmailSuppressionRoute: LovableEmailSuppressionRoute,
   ApiPublicBoardRefreshRoute: ApiPublicBoardRefreshRoute,
   ApiPublicHooksBillingNoticesRoute: ApiPublicHooksBillingNoticesRoute,
+  ApiPublicHooksCoachRemindersRoute: ApiPublicHooksCoachRemindersRoute,
   ApiPublicHooksCompetitionRecapsRoute: ApiPublicHooksCompetitionRecapsRoute,
   ApiPublicHooksConsentRetentionRoute: ApiPublicHooksConsentRetentionRoute,
   ApiPublicHooksErrorDigestRoute: ApiPublicHooksErrorDigestRoute,
