@@ -21953,6 +21953,12 @@
                               "null"
                             ]
                           },
+                          "shareToken": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
                           "createdAt": {
                             "type": "string"
                           },
@@ -22085,6 +22091,7 @@
                           "rating",
                           "media",
                           "mediaVideo",
+                          "shareToken",
                           "createdAt",
                           "updatedAt",
                           "sampleMove",
@@ -25013,6 +25020,12 @@
                               "null"
                             ]
                           },
+                          "shareToken": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
                           "createdAt": {
                             "type": "string"
                           },
@@ -25145,6 +25158,7 @@
                           "rating",
                           "media",
                           "mediaVideo",
+                          "shareToken",
                           "createdAt",
                           "updatedAt",
                           "sampleMove",

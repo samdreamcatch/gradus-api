@@ -194,3 +194,44 @@ export async function importSharedPlan(
   }
   return { planId: newId as unknown as string };
 }
+
+/**
+ * The public page link (`/p/<token>`) for marketplace listings. Listed plans are public
+ * already, so one that was never shared gets its token here. Never throws: a plan whose
+ * token can't be written comes back without one and the app falls back to the coach page.
+ */
+export async function listingShareTokens(
+  admin: SupabaseClient<Database>,
+  rows: { id: string; share_token: string | null }[],
+): Promise<Map<string, string | null>> {
+  const tokens = new Map<string, string | null>(rows.map((r) => [r.id, r.share_token]));
+  const missing = rows.filter((r) => !r.share_token);
+  await Promise.all(
+    missing.map(async (row) => {
+      try {
+        const token = randomToken();
+        const { data, error } = await admin
+          .from("plans")
+          .update({ share_token: token, shared_at: new Date().toISOString() })
+          .eq("id", row.id)
+          .is("share_token", null)
+          .select("share_token")
+          .maybeSingle();
+        if (!error && data?.share_token) {
+          tokens.set(row.id, data.share_token);
+          return;
+        }
+        // Someone else wrote one first (or the write failed): read what's there.
+        const { data: current } = await admin
+          .from("plans")
+          .select("share_token")
+          .eq("id", row.id)
+          .maybeSingle();
+        tokens.set(row.id, current?.share_token ?? null);
+      } catch {
+        tokens.set(row.id, null);
+      }
+    }),
+  );
+  return tokens;
+}

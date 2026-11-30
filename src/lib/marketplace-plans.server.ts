@@ -23,6 +23,7 @@ import {
   listingCoverUrls,
 } from "./plan-marketplace-fields.server";
 import { verifiedCoachIds } from "./coach-verification.server";
+import { listingShareTokens } from "./plan-share.server";
 import { guardianAthleteAccess } from "./team.server";
 
 type Admin = SupabaseClient<Database>;
@@ -72,6 +73,8 @@ export interface MarketplacePlanDTO {
    * coach-uploaded image but has a video. Clients play it in place of `media`.
    */
   mediaVideo: string | null;
+  /** The public page is `/p/<shareToken>`; null if it could not be made. */
+  shareToken: string | null;
   /** When the coach made the plan. */
   createdAt: string;
   updatedAt: string;
@@ -277,6 +280,7 @@ type ListingRow = {
   rating_count: number | null;
   media: string | null;
   media_video: string | null;
+  share_token: string | null;
   created_at: string;
   updated_at: string;
   coach: {
@@ -321,7 +325,7 @@ export async function getMarketplacePlans(
   let query = admin
     .from("plans")
     .select(
-      "id, title, kind, price, product_type, sport, selected_level, selected_level_to, description, weeks, sessions_per_week, lesson_count, rating_avg, rating_count, media, media_video, created_at, updated_at, coach:coach_profiles!inner(id, first_name, last_name, checklist, photo_url, subscription_tier, organization_id, stripe_connect_account_id, stripe_connect_charges_enabled, stripe_connect_payouts_enabled)",
+      "id, title, kind, price, product_type, sport, selected_level, selected_level_to, description, weeks, sessions_per_week, lesson_count, rating_avg, rating_count, media, media_video, share_token, created_at, updated_at, coach:coach_profiles!inner(id, first_name, last_name, checklist, photo_url, subscription_tier, organization_id, stripe_connect_account_id, stripe_connect_charges_enabled, stripe_connect_payouts_enabled)",
     )
     .eq("status", "active")
     .eq("coach.subscription_tier", "coach_pro")
@@ -400,7 +404,7 @@ export async function getMarketplacePlans(
         : null,
   );
   const videoUrls = chosen.map((c) => (c?.kind === "video" ? c.url : null));
-  const [signedCovers, coachPhotos, bought, verifiedIds] = await Promise.all([
+  const [signedCovers, coachPhotos, bought, verifiedIds, shareTokens] = await Promise.all([
     listingCoverUrls(admin as unknown as Parameters<typeof listingCoverUrls>[0], [
       ...imageUrls,
       ...videoUrls,
@@ -420,6 +424,8 @@ export async function getMarketplacePlans(
       admin,
       page.map((row) => row.coach.id),
     ),
+    // The plan's public page (`/p/<token>`), for Share / Copy link.
+    listingShareTokens(admin, page),
   ]);
   const covers = signedCovers.slice(0, page.length);
   const videos = signedCovers.slice(page.length);
@@ -447,6 +453,7 @@ export async function getMarketplacePlans(
       },
       media: covers[i],
       mediaVideo: videos[i],
+      shareToken: shareTokens.get(row.id) ?? null,
       createdAt: row.created_at,
       updatedAt: row.updated_at,
       sampleMove: samples.get(row.id) ?? null,

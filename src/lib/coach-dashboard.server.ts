@@ -213,8 +213,9 @@ export async function getCoachDashboard(
       .select("id, title, price, status, view_count, media, rating_avg, rating_count, created_at")
       .eq("coach_id", coach.id)
       // Live: every active plan, as the marketplace lists them (assigned ones included).
-      // Drafts: the unpublished plans and templates the coach is building (no athlete).
-      .or("status.eq.active,athlete_id.is.null")
+      // Drafts: the unpublished marketplace plans the coach is building (no athlete). Not
+      // templates (they aren't listings) and not deleted plans (benched, in Recently deleted).
+      .or("status.eq.active,and(athlete_id.is.null,kind.eq.plan,status.eq.draft)")
       .order("created_at", { ascending: false }),
     // The coach's rating covers every plan of theirs, assigned ones included.
     untyped(ctx.admin)
