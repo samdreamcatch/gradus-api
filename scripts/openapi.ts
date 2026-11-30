@@ -196,6 +196,7 @@ import "../src/routes/api/v1/coach/sales/index";
 import "../src/routes/api/v1/coach/marketplace/dashboard";
 import "../src/routes/api/v1/marketplace/plans/$id/view";
 import "../src/routes/api/v1/marketplace/plans/$id/report";
+import "../src/routes/api/v1/marketplace/plans/$id/ask-parent";
 import "../src/routes/api/v1/coach/sales/$id/restrict";
 import "../src/routes/api/v1/marketplace/plans/$id/promo-code";
 import "../src/routes/api/v1/marketplace/seller/verification/index";

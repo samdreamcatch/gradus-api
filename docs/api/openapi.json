@@ -23448,6 +23448,64 @@
         }
       }
     },
+    "/api/v1/marketplace/plans/{id}/ask-parent": {
+      "post": {
+        "operationId": "askParentToBuyMarketplacePlan",
+        "summary": "Ask your parent to buy a marketplace plan",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    },
+                    "notified": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "notified"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/coach/sales/{id}/restrict": {
       "post": {
         "operationId": "restrictCoachSale",
