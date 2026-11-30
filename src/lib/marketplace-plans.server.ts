@@ -17,7 +17,13 @@ import { ApiError } from "./api/errors";
 import { signedCoachPhotoUrl, signedCoachPhotoUrls } from "./coach-photo.server";
 import { coachRatingSummary } from "./coach-ratings.server";
 import { dbError } from "./db-error";
-import { isDefaultPlanMedia, listingCover, listingCoverUrls } from "./plan-marketplace-fields.server";
+import {
+  isDefaultPlanMedia,
+  listingCover,
+  listingCoverUrls,
+} from "./plan-marketplace-fields.server";
+import { verifiedCoachIds } from "./coach-verification.server";
+import { listingShareTokens } from "./plan-share.server";
 import { guardianAthleteAccess } from "./team.server";
 
 type Admin = SupabaseClient<Database>;
@@ -67,6 +73,8 @@ export interface MarketplacePlanDTO {
    * coach-uploaded image but has a video. Clients play it in place of `media`.
    */
   mediaVideo: string | null;
+  /** The public page is `/p/<shareToken>`; null if it could not be made. */
+  shareToken: string | null;
   /** When the coach made the plan. */
   createdAt: string;
   updatedAt: string;
@@ -110,7 +118,11 @@ export interface MarketplacePurchaseRef {
  */
 export const marketplacePlansQuery = z.object({
   q: z.string().trim().max(100).optional(),
-  sport: z.string().trim().regex(/^[a-z0-9_]{1,64}$/).optional(),
+  sport: z
+    .string()
+    .trim()
+    .regex(/^[a-z0-9_]{1,64}$/)
+    .optional(),
   minPrice: z.coerce.number().min(0).optional(),
   maxPrice: z.coerce.number().min(0).optional(),
   limit: z.coerce.number().int().min(1).max(50).default(20),
@@ -268,6 +280,7 @@ type ListingRow = {
   rating_count: number | null;
   media: string | null;
   media_video: string | null;
+  share_token: string | null;
   created_at: string;
   updated_at: string;
   coach: {
@@ -312,7 +325,7 @@ export async function getMarketplacePlans(
   let query = admin
     .from("plans")
     .select(
-      "id, title, kind, price, product_type, sport, selected_level, selected_level_to, description, weeks, sessions_per_week, lesson_count, rating_avg, rating_count, media, media_video, created_at, updated_at, coach:coach_profiles!inner(id, first_name, last_name, checklist, photo_url, subscription_tier, organization_id, stripe_connect_account_id, stripe_connect_charges_enabled, stripe_connect_payouts_enabled)",
+      "id, title, kind, price, product_type, sport, selected_level, selected_level_to, description, weeks, sessions_per_week, lesson_count, rating_avg, rating_count, media, media_video, share_token, created_at, updated_at, coach:coach_profiles!inner(id, first_name, last_name, checklist, photo_url, subscription_tier, organization_id, stripe_connect_account_id, stripe_connect_charges_enabled, stripe_connect_payouts_enabled)",
     )
     .eq("status", "active")
     .eq("coach.subscription_tier", "coach_pro")
@@ -384,10 +397,14 @@ export async function getMarketplacePlans(
   // images and videos are signed in the same call.
   const chosen = page.map((row) => listingCover(row.media, row.media_video));
   const imageUrls = page.map((row, i) =>
-    chosen[i]?.kind === "image" ? chosen[i]!.url : row.media && isDefaultPlanMedia(row.media) ? row.media : null,
+    chosen[i]?.kind === "image"
+      ? chosen[i]!.url
+      : row.media && isDefaultPlanMedia(row.media)
+        ? row.media
+        : null,
   );
   const videoUrls = chosen.map((c) => (c?.kind === "video" ? c.url : null));
-  const [signedCovers, coachPhotos, bought] = await Promise.all([
+  const [signedCovers, coachPhotos, bought, verifiedIds, shareTokens] = await Promise.all([
     listingCoverUrls(admin as unknown as Parameters<typeof listingCoverUrls>[0], [
       ...imageUrls,
       ...videoUrls,
@@ -402,6 +419,13 @@ export async function getMarketplacePlans(
       scope.athleteIds,
       page.map((row) => row.id),
     ),
+    // The Verified badge: only coaches who passed identity verification.
+    verifiedCoachIds(
+      admin,
+      page.map((row) => row.coach.id),
+    ),
+    // The plan's public page (`/p/<token>`), for Share / Copy link.
+    listingShareTokens(admin, page),
   ]);
   const covers = signedCovers.slice(0, page.length);
   const videos = signedCovers.slice(page.length);
@@ -429,6 +453,7 @@ export async function getMarketplacePlans(
       },
       media: covers[i],
       mediaVideo: videos[i],
+      shareToken: shareTokens.get(row.id) ?? null,
       createdAt: row.created_at,
       updatedAt: row.updated_at,
       sampleMove: samples.get(row.id) ?? null,
@@ -436,7 +461,7 @@ export async function getMarketplacePlans(
         id: row.coach.id,
         firstName: row.coach.first_name,
         lastName: row.coach.last_name,
-        verified: isVerifiedCoach(row.coach),
+        verified: isVerifiedCoach(row.coach, verifiedIds.has(row.coach.id)),
         photoUrl: coachPhotos.get(row.coach.id) ?? null,
         canSell:
           !!row.coach.stripe_connect_account_id &&
@@ -458,7 +483,7 @@ export interface MarketplaceCoachDTO {
     id: string;
     firstName: string;
     lastName: string;
-    /** On Coach Pro (`isVerifiedCoach`): the Verified badge. */
+    /** Coach Pro and passed identity verification (`isVerifiedCoach`): the Verified badge. */
     verified: boolean;
     /** A link (an hour) to their profile photo; null when they have none. */
     photoUrl: string | null;
@@ -495,11 +520,14 @@ const coachNotFound = () =>
  * `public.coach_effective_tier()` counts it. Every coach the marketplace lists
  * is, so it shows on all of them.
  */
-export function isVerifiedCoach(coach: {
-  subscription_tier: string | null;
-  organization_id: string | null;
-}): boolean {
-  return coach.subscription_tier === "coach_pro" && coach.organization_id === null;
+export function isVerifiedCoach(
+  coach: { subscription_tier: string | null; organization_id: string | null },
+  /** The coach passed identity verification (coach_verifications; `verifiedCoachIds`). */
+  identityVerified: boolean,
+): boolean {
+  return (
+    coach.subscription_tier === "coach_pro" && coach.organization_id === null && identityVerified
+  );
 }
 
 export async function getMarketplaceCoach(
@@ -584,7 +612,7 @@ export async function getMarketplaceCoach(
       id: coach.id,
       firstName: coach.first_name,
       lastName: coach.last_name,
-      verified: isVerifiedCoach(coach),
+      verified: isVerifiedCoach(coach, (await verifiedCoachIds(admin, [coach.id])).has(coach.id)),
       photoUrl,
       isMe: coach.user_id === ctx.userId,
       onboardedAt: coach.onboarded_at,
