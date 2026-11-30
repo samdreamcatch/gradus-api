@@ -1688,10 +1688,18 @@ export const adminRestoreUser = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     await assertAdmin(context);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const { error: unbanErr } = await supabaseAdmin.auth.admin.updateUserById(data.userId, {
-      ban_duration: "none" as unknown as string,
-    });
-    if (unbanErr) throw new Error(unbanErr.message);
+    // A seller suspended in Admin › Marketplace stays blocked: restore them there.
+    const suspension = await (supabaseAdmin as any)
+      .from("seller_suspensions")
+      .select("coach_id")
+      .eq("user_id", data.userId)
+      .maybeSingle();
+    if (!suspension.data) {
+      const { error: unbanErr } = await supabaseAdmin.auth.admin.updateUserById(data.userId, {
+        ban_duration: "none" as unknown as string,
+      });
+      if (unbanErr) throw new Error(unbanErr.message);
+    }
     const { error: delErr } = await supabaseAdmin
       .from("soft_deleted_users")
       .delete()

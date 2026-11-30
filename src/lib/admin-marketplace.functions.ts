@@ -117,6 +117,41 @@ export const adminGetCoachVerification = createServerFn({ method: "POST" })
     return adminGetVerification(await adminClient(), data.coachId);
   });
 
+/** Whether a seller is suspended, and why. */
+export const adminGetSellerSuspension = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input: unknown) => z.object({ coachId: z.string().uuid() }).parse(input))
+  .handler(async ({ data, context }) => {
+    await assertAdmin(context as any);
+    const { getSellerSuspension } = await import("./seller-suspension.server");
+    return getSellerSuspension(await adminClient(), data.coachId);
+  });
+
+/** Suspends a seller (they can't sign in, and their plans are hidden) or restores them. */
+export const adminSetSellerSuspended = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input: unknown) =>
+    z
+      .discriminatedUnion("suspended", [
+        z.object({
+          coachId: z.string().uuid(),
+          suspended: z.literal(true),
+          reason: z.string().trim().min(3).max(500),
+        }),
+        z.object({ coachId: z.string().uuid(), suspended: z.literal(false) }),
+      ])
+      .parse(input),
+  )
+  .handler(async ({ data, context }) => {
+    await assertAdmin(context as any);
+    const { suspendSeller, restoreSeller } = await import("./seller-suspension.server");
+    const admin = await adminClient();
+    const ctx = context as unknown as { userId: string };
+    return data.suspended
+      ? suspendSeller(admin, data.coachId, data.reason, ctx.userId)
+      : restoreSeller(admin, data.coachId);
+  });
+
 /** Overrides (or clears) a seller's identity result; the reason is required and recorded. */
 export const adminOverrideCoachVerification = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
