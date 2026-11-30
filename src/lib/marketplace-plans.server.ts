@@ -24,6 +24,7 @@ import {
 } from "./plan-marketplace-fields.server";
 import { verifiedCoachIds } from "./coach-verification.server";
 import { listingShareTokens } from "./plan-share.server";
+import { suspendedCoachIds } from "./seller-suspension.server";
 import { guardianAthleteAccess } from "./team.server";
 
 type Admin = SupabaseClient<Database>;
@@ -317,9 +318,10 @@ export async function getMarketplacePlans(
   }
   const after = input.cursor ? decodeMarketplaceCursor(input.cursor) : null;
   const terms = searchTerms(input.q);
-  const [scope, matchingCoachIds] = await Promise.all([
+  const [scope, matchingCoachIds, suspended] = await Promise.all([
     viewerScope(admin, ctx.userId),
     coachIdsMatching(admin, terms),
+    suspendedCoachIds(admin),
   ]);
 
   let query = admin
@@ -333,6 +335,8 @@ export async function getMarketplacePlans(
     .order("updated_at", { ascending: false })
     .order("id", { ascending: false });
   if (opts.coachId) query = query.eq("coach_id", opts.coachId);
+  // A seller an admin suspended isn't listed (src/lib/seller-suspension.server.ts).
+  if (suspended.size) query = query.not("coach_id", "in", `(${Array.from(suspended).join(",")})`);
   // `sport` isn't in the generated types yet; the key is checked to [a-z0-9_] above.
   if (input.sport) query = query.or(`sport.eq.${input.sport}`);
   if (input.minPrice !== undefined) query = query.gte("price", input.minPrice);
@@ -558,7 +562,12 @@ export async function getMarketplaceCoach(
     subscription_tier: string | null;
     organization_id: string | null;
   } | null;
-  if (!coach || coach.subscription_tier !== "coach_pro" || coach.organization_id !== null) {
+  if (
+    !coach ||
+    coach.subscription_tier !== "coach_pro" ||
+    coach.organization_id !== null ||
+    (await suspendedCoachIds(admin)).has(coach.id)
+  ) {
     throw coachNotFound();
   }
 

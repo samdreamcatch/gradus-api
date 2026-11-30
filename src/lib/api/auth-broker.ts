@@ -14,6 +14,7 @@ import { z } from "zod";
 import { SignJWT, importPKCS8 } from "jose";
 import type { ApiContext } from "./auth";
 import { ApiError } from "./errors";
+import { blockedError, isBannedAuthError } from "../seller-suspension.server";
 import { goTrueRequest } from "./gotrue";
 
 /** Same header precedence used elsewhere in src/lib/api/ (define-route.ts). */
@@ -474,6 +475,8 @@ export async function mintSessionForEmail(
     expires_in: number;
   }>("verify", { type: "magiclink", token_hash: hashedToken }, init);
   if (!verified.ok || !verified.data) {
+    // Apple / Google sign-in for a banned account (suspended by an admin).
+    if (isBannedAuthError(verified.error)) throw blockedError();
     console.error("[api] verify magiclink", verified.error);
     throw new ApiError({
       code: "internal",

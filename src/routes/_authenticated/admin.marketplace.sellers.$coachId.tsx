@@ -22,6 +22,7 @@ import {
 } from "@/components/admin/marketplace-ui";
 import { PurchaseList } from "@/components/admin/marketplace-purchases";
 import { SellerVerification } from "@/components/admin/seller-verification";
+import { SellerSuspension } from "@/components/admin/seller-suspension";
 
 export const Route = createFileRoute("/_authenticated/admin/marketplace/sellers/$coachId")({
   component: SellerDetail,
@@ -141,6 +142,8 @@ function SellerDetail() {
       </div>
 
       <SellerVerification coachId={s.coachId} />
+
+      <SellerSuspension coachId={s.coachId} sellerName={s.name} />
 
       <Section title={`Listings (${s.listings.length})`}>
         <Panel>

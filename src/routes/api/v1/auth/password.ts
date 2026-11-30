@@ -2,6 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { z } from "zod";
 import { defineApiRoute, type DefineApiRouteOptions } from "@/lib/api/define-route";
 import { ApiError } from "@/lib/api/errors";
+import { blockedError, isBannedAuthError } from "@/lib/seller-suspension.server";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { checkRateLimit } from "@/lib/api/rate-limit";
 import { resolveSignInEmail } from "@/lib/api/auth-broker";
@@ -118,6 +119,9 @@ export function passwordRouteOptions(): DefineApiRouteOptions<
             viaUsername,
           }),
         );
+        // A banned account (suspended by an admin) is told so. Supabase Auth checks the ban
+        // before the password, so this shows whatever password was typed.
+        if (isBannedAuthError(result.error)) throw blockedError();
         throw INVALID_CREDENTIALS;
       }
 

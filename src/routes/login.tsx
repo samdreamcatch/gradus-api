@@ -175,7 +175,18 @@ function LoginPage() {
       if (!data.user?.id) throw new Error("Sign-in succeeded but no user was returned.");
       await routeByRole(data.user.id);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Something went wrong");
+      // A banned account (suspended by an admin): Supabase Auth's `user_banned`
+      // (BLOCKED_MESSAGE in src/lib/seller-suspension.server.ts).
+      const banned =
+        (e as { code?: string } | null)?.code === "user_banned" ||
+        (e instanceof Error && /user is banned/i.test(e.message));
+      setError(
+        banned
+          ? "You are blocked by admin."
+          : e instanceof Error
+            ? e.message
+            : "Something went wrong",
+      );
       resetCaptcha();
     } finally {
       setLoading(false);
