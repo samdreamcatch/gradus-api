@@ -378,6 +378,7 @@ import { Route as ApiV1CoachVisibilityIdIndexRouteImport } from './routes/api/v1
 import { Route as ApiV1CoachVisibilityIdRespondRouteImport } from './routes/api/v1/coach/visibility/$id/respond'
 import { Route as ApiV1GuardianInvitesIdResendRouteImport } from './routes/api/v1/guardian/invites/$id/resend'
 import { Route as ApiV1MarketplaceCoachesIdRatingRouteImport } from './routes/api/v1/marketplace/coaches/$id_/rating'
+import { Route as ApiV1MarketplacePlansIdAskParentRouteImport } from './routes/api/v1/marketplace/plans/$id/ask-parent'
 import { Route as ApiV1MarketplacePlansIdCheckoutRouteImport } from './routes/api/v1/marketplace/plans/$id/checkout'
 import { Route as ApiV1MarketplacePlansIdPromoCodeRouteImport } from './routes/api/v1/marketplace/plans/$id/promo-code'
 import { Route as ApiV1MarketplacePlansIdReportRouteImport } from './routes/api/v1/marketplace/plans/$id/report'
@@ -2470,6 +2471,12 @@ const ApiV1MarketplaceCoachesIdRatingRoute =
     path: '/api/v1/marketplace/coaches/$id/rating',
     getParentRoute: () => rootRouteImport,
   } as any)
+const ApiV1MarketplacePlansIdAskParentRoute =
+  ApiV1MarketplacePlansIdAskParentRouteImport.update({
+    id: '/api/v1/marketplace/plans/$id/ask-parent',
+    path: '/api/v1/marketplace/plans/$id/ask-parent',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const ApiV1MarketplacePlansIdCheckoutRoute =
   ApiV1MarketplacePlansIdCheckoutRouteImport.update({
     id: '/api/v1/marketplace/plans/$id/checkout',
@@ -3094,6 +3101,7 @@ export interface FileRoutesByFullPath {
   '/api/v1/coach/visibility/$id/respond': typeof ApiV1CoachVisibilityIdRespondRoute
   '/api/v1/guardian/invites/$id/resend': typeof ApiV1GuardianInvitesIdResendRoute
   '/api/v1/marketplace/coaches/$id/rating': typeof ApiV1MarketplaceCoachesIdRatingRoute
+  '/api/v1/marketplace/plans/$id/ask-parent': typeof ApiV1MarketplacePlansIdAskParentRoute
   '/api/v1/marketplace/plans/$id/checkout': typeof ApiV1MarketplacePlansIdCheckoutRoute
   '/api/v1/marketplace/plans/$id/promo-code': typeof ApiV1MarketplacePlansIdPromoCodeRoute
   '/api/v1/marketplace/plans/$id/report': typeof ApiV1MarketplacePlansIdReportRoute
@@ -3503,6 +3511,7 @@ export interface FileRoutesByTo {
   '/api/v1/coach/visibility/$id/respond': typeof ApiV1CoachVisibilityIdRespondRoute
   '/api/v1/guardian/invites/$id/resend': typeof ApiV1GuardianInvitesIdResendRoute
   '/api/v1/marketplace/coaches/$id/rating': typeof ApiV1MarketplaceCoachesIdRatingRoute
+  '/api/v1/marketplace/plans/$id/ask-parent': typeof ApiV1MarketplacePlansIdAskParentRoute
   '/api/v1/marketplace/plans/$id/checkout': typeof ApiV1MarketplacePlansIdCheckoutRoute
   '/api/v1/marketplace/plans/$id/promo-code': typeof ApiV1MarketplacePlansIdPromoCodeRoute
   '/api/v1/marketplace/plans/$id/report': typeof ApiV1MarketplacePlansIdReportRoute
@@ -3920,6 +3929,7 @@ export interface FileRoutesById {
   '/api/v1/coach/visibility/$id/respond': typeof ApiV1CoachVisibilityIdRespondRoute
   '/api/v1/guardian/invites/$id/resend': typeof ApiV1GuardianInvitesIdResendRoute
   '/api/v1/marketplace/coaches/$id_/rating': typeof ApiV1MarketplaceCoachesIdRatingRoute
+  '/api/v1/marketplace/plans/$id/ask-parent': typeof ApiV1MarketplacePlansIdAskParentRoute
   '/api/v1/marketplace/plans/$id/checkout': typeof ApiV1MarketplacePlansIdCheckoutRoute
   '/api/v1/marketplace/plans/$id/promo-code': typeof ApiV1MarketplacePlansIdPromoCodeRoute
   '/api/v1/marketplace/plans/$id/report': typeof ApiV1MarketplacePlansIdReportRoute
@@ -4337,6 +4347,7 @@ export interface FileRouteTypes {
     | '/api/v1/coach/visibility/$id/respond'
     | '/api/v1/guardian/invites/$id/resend'
     | '/api/v1/marketplace/coaches/$id/rating'
+    | '/api/v1/marketplace/plans/$id/ask-parent'
     | '/api/v1/marketplace/plans/$id/checkout'
     | '/api/v1/marketplace/plans/$id/promo-code'
     | '/api/v1/marketplace/plans/$id/report'
@@ -4746,6 +4757,7 @@ export interface FileRouteTypes {
     | '/api/v1/coach/visibility/$id/respond'
     | '/api/v1/guardian/invites/$id/resend'
     | '/api/v1/marketplace/coaches/$id/rating'
+    | '/api/v1/marketplace/plans/$id/ask-parent'
     | '/api/v1/marketplace/plans/$id/checkout'
     | '/api/v1/marketplace/plans/$id/promo-code'
     | '/api/v1/marketplace/plans/$id/report'
@@ -5162,6 +5174,7 @@ export interface FileRouteTypes {
     | '/api/v1/coach/visibility/$id/respond'
     | '/api/v1/guardian/invites/$id/resend'
     | '/api/v1/marketplace/coaches/$id_/rating'
+    | '/api/v1/marketplace/plans/$id/ask-parent'
     | '/api/v1/marketplace/plans/$id/checkout'
     | '/api/v1/marketplace/plans/$id/promo-code'
     | '/api/v1/marketplace/plans/$id/report'
@@ -5477,6 +5490,7 @@ export interface RootRouteChildren {
   ApiV1CoachVisibilityIdRespondRoute: typeof ApiV1CoachVisibilityIdRespondRoute
   ApiV1GuardianInvitesIdResendRoute: typeof ApiV1GuardianInvitesIdResendRoute
   ApiV1MarketplaceCoachesIdRatingRoute: typeof ApiV1MarketplaceCoachesIdRatingRoute
+  ApiV1MarketplacePlansIdAskParentRoute: typeof ApiV1MarketplacePlansIdAskParentRoute
   ApiV1MarketplacePlansIdCheckoutRoute: typeof ApiV1MarketplacePlansIdCheckoutRoute
   ApiV1MarketplacePlansIdPromoCodeRoute: typeof ApiV1MarketplacePlansIdPromoCodeRoute
   ApiV1MarketplacePlansIdReportRoute: typeof ApiV1MarketplacePlansIdReportRoute
@@ -8121,6 +8135,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiV1MarketplaceCoachesIdRatingRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/v1/marketplace/plans/$id/ask-parent': {
+      id: '/api/v1/marketplace/plans/$id/ask-parent'
+      path: '/api/v1/marketplace/plans/$id/ask-parent'
+      fullPath: '/api/v1/marketplace/plans/$id/ask-parent'
+      preLoaderRoute: typeof ApiV1MarketplacePlansIdAskParentRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/v1/marketplace/plans/$id/checkout': {
       id: '/api/v1/marketplace/plans/$id/checkout'
       path: '/api/v1/marketplace/plans/$id/checkout'
@@ -9033,6 +9054,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiV1CoachVisibilityIdRespondRoute: ApiV1CoachVisibilityIdRespondRoute,
   ApiV1GuardianInvitesIdResendRoute: ApiV1GuardianInvitesIdResendRoute,
   ApiV1MarketplaceCoachesIdRatingRoute: ApiV1MarketplaceCoachesIdRatingRoute,
+  ApiV1MarketplacePlansIdAskParentRoute: ApiV1MarketplacePlansIdAskParentRoute,
   ApiV1MarketplacePlansIdCheckoutRoute: ApiV1MarketplacePlansIdCheckoutRoute,
   ApiV1MarketplacePlansIdPromoCodeRoute: ApiV1MarketplacePlansIdPromoCodeRoute,
   ApiV1MarketplacePlansIdReportRoute: ApiV1MarketplacePlansIdReportRoute,

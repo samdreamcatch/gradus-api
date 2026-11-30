@@ -96,6 +96,7 @@ const listing = (id: string, updatedAt: string) => ({
   rating_avg: "4.50",
   rating_count: 2,
   media: null,
+  share_token: `tok-${id}`,
   created_at: "2026-10-30T09:00:00.000Z",
   updated_at: updatedAt,
   notes: "private notes",
@@ -197,6 +198,7 @@ describe("getMarketplacePlans", () => {
           rating: { average: 4.5, count: 2 },
           media: null,
           mediaVideo: null,
+          shareToken: "tok-p1",
           createdAt: "2026-10-30T09:00:00.000Z",
           updatedAt: "2026-11-02T10:00:00.000Z",
           sampleMove: {
