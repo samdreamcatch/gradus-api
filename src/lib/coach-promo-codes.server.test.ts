@@ -54,6 +54,13 @@ function fakeAdmin(tables: Record<string, Row[]>) {
           tables[table] = all().filter((r) => !hit.includes(r));
           return hit;
         }
+        // `plan:plans(id, title)`: the linked plan, joined from `plans`.
+        if (table === "coach_promo_code_plans") {
+          return matching().map((r) => ({
+            ...r,
+            plan: (tables.plans ?? []).find((p) => p.id === r.plan_id) ?? null,
+          }));
+        }
         return matching();
       };
       const chain = {
@@ -79,6 +86,10 @@ function fakeAdmin(tables: Record<string, Row[]>) {
 const NOW = new Date("2026-11-13T12:00:00Z");
 const PLAN = "11111111-1111-4111-8111-111111111111";
 const OTHER_PLAN = "22222222-2222-4222-8222-222222222222";
+const THIRD_PLAN = "33333333-3333-4333-8333-333333333333";
+/** `coach_promo_code_plans` rows: promo1 applies to these plans. */
+const links = (...planIds: string[]): Row[] =>
+  planIds.map((plan_id) => ({ promo_code_id: "promo1", plan_id }));
 
 const promo = (over: Row = {}): Row => ({
   id: "promo1",
@@ -162,9 +173,9 @@ describe("checkPromoForPlan", () => {
     expect(
       await check({ coach_promo_codes: [promo({ expires_at: "2026-11-13T00:00:00Z" })] }),
     ).toMatchObject({ state: "expired", message: "This promo code has expired." });
-    expect(await check({ coach_promo_codes: [promo({ plan_id: OTHER_PLAN })] })).toMatchObject({
-      state: "wrong_plan",
-    });
+    expect(
+      await check({ coach_promo_codes: [promo()], coach_promo_code_plans: links(OTHER_PLAN) }),
+    ).toMatchObject({ state: "wrong_plan" });
     expect(await check({ coach_promo_codes: [promo()] }, { originalAmountCents: 0 })).toMatchObject(
       { state: "wrong_plan", message: "This plan is already free." },
     );
@@ -250,6 +261,8 @@ describe("coach promo codes", () => {
       state: "active",
     });
     expect(tables.coach_promo_codes[0]).toMatchObject({ plan_id: PLAN });
+    // The older `planId` still saves the plan in the plans table.
+    expect(tables.coach_promo_code_plans?.map((r) => r.plan_id)).toEqual([PLAN]);
   });
 
   it("saves a Free code with no value", async () => {
@@ -295,21 +308,29 @@ describe("coach promo codes", () => {
       ctx({
         coach_profiles: [coach],
         coach_promo_codes: [
-          promo({ max_redemptions: 3, plan: { id: PLAN, title: "Edge Control" }, plan_id: PLAN }),
+          promo({ max_redemptions: 3, plan_id: PLAN }),
           promo({ id: "promo2", code: "OLD", active: false }),
         ],
+        plans: [{ id: PLAN, coach_id: "c1", title: "Edge Control" }],
+        coach_promo_code_plans: links(PLAN),
         plan_purchases: [use("a"), use("b", "fulfilled", 2249, false), use("c", "pending")],
       }),
       NOW,
     );
     expect(res.items[0]).toMatchObject({
+      plans: [{ id: PLAN, title: "Edge Control" }],
       plan: { id: PLAN, title: "Edge Control" },
       redemptionCount: 2,
       revenueCents: 2249,
       isActive: true,
       state: "active",
     });
-    expect(res.items[1]).toMatchObject({ isActive: false, state: "disabled" });
+    expect(res.items[1]).toMatchObject({
+      plans: [],
+      plan: null,
+      isActive: false,
+      state: "disabled",
+    });
   });
 
   it("gets one code, and counts usable ones for the dashboard", async () => {
@@ -366,6 +387,150 @@ describe("coach promo codes", () => {
         NOW,
       ),
     ).rejects.toMatchObject({ status: 404 });
+  });
+
+  it("saves one code for several plans, with one row and one usage limit", async () => {
+    const tables: Record<string, Row[]> = {
+      coach_profiles: [coach],
+      plans: [
+        { id: PLAN, coach_id: "c1", title: "Spins" },
+        { id: OTHER_PLAN, coach_id: "c1", title: "Edge Control" },
+      ],
+      coach_promo_codes: [],
+    };
+    const res = await createCoachPromoCode(
+      ctx(tables),
+      createPromoCodeInput.parse({
+        code: "TWOPLANS",
+        discountType: "percent",
+        discountValue: 20,
+        planIds: [PLAN, OTHER_PLAN, PLAN],
+        maxRedemptions: 5,
+      }),
+      NOW,
+    );
+    expect(tables.coach_promo_codes).toHaveLength(1);
+    // Several plans: older apps read "all plans" from plan_id; the plans table has them all.
+    expect(tables.coach_promo_codes[0]).toMatchObject({ plan_id: null });
+    expect(tables.coach_promo_code_plans).toHaveLength(2);
+    expect(res.plans.map((p) => p.title)).toEqual(["Edge Control", "Spins"]);
+    expect(res.plan).toBeNull();
+  });
+
+  it("refuses several plans when one isn't the coach's", async () => {
+    await expect(
+      createCoachPromoCode(
+        ctx({
+          coach_profiles: [coach],
+          plans: [
+            { id: PLAN, coach_id: "c1" },
+            { id: OTHER_PLAN, coach_id: "c2" },
+          ],
+          coach_promo_codes: [],
+        }),
+        createPromoCodeInput.parse({
+          code: "MIXED",
+          discountType: "free",
+          planIds: [PLAN, OTHER_PLAN],
+          maxRedemptions: 5,
+        }),
+        NOW,
+      ),
+    ).rejects.toMatchObject({ status: 400 });
+  });
+
+  it("applies at checkout on each chosen plan only; no plans is every plan", async () => {
+    const base = { coach_promo_codes: [promo()], plan_purchases: [] };
+    const chosen = { ...base, coach_promo_code_plans: links(PLAN, OTHER_PLAN) };
+    expect(await check(chosen, { planId: PLAN })).toMatchObject({ state: "valid" });
+    expect(await check(chosen, { planId: OTHER_PLAN })).toMatchObject({ state: "valid" });
+    expect(await check(chosen, { planId: THIRD_PLAN })).toMatchObject({ state: "wrong_plan" });
+    expect(await check(base, { planId: THIRD_PLAN })).toMatchObject({ state: "valid" });
+  });
+
+  it("counts uses across all its plans against one limit", async () => {
+    expect(
+      await check(
+        {
+          coach_promo_codes: [promo({ max_redemptions: 2 })],
+          coach_promo_code_plans: links(PLAN, OTHER_PLAN),
+          plan_purchases: [use("a"), use("b")],
+        },
+        { planId: OTHER_PLAN },
+      ),
+    ).toMatchObject({ state: "exhausted" });
+  });
+
+  it("changes a code's plans, and back to all plans", async () => {
+    const tables: Record<string, Row[]> = {
+      coach_profiles: [coach],
+      plans: [
+        { id: PLAN, coach_id: "c1", title: "Spins" },
+        { id: OTHER_PLAN, coach_id: "c1", title: "Edge Control" },
+        { id: THIRD_PLAN, coach_id: "c1", title: "Jumps" },
+      ],
+      coach_promo_codes: [promo({ plan_id: PLAN })],
+      coach_promo_code_plans: links(PLAN),
+    };
+    const moved = await updateCoachPromoCode(
+      ctx(tables),
+      "promo1",
+      updatePromoCodeInput.parse({ planIds: [OTHER_PLAN, THIRD_PLAN] }),
+      NOW,
+    );
+    expect(moved.plans.map((p) => p.id).sort()).toEqual([OTHER_PLAN, THIRD_PLAN].sort());
+    expect(tables.coach_promo_codes[0]).toMatchObject({ plan_id: null });
+    const all = await updateCoachPromoCode(
+      ctx(tables),
+      "promo1",
+      updatePromoCodeInput.parse({ planIds: [] }),
+      NOW,
+    );
+    expect(all.plans).toEqual([]);
+    expect(tables.coach_promo_code_plans).toHaveLength(0);
+    // Changing something else leaves the plans as they are.
+    await updateCoachPromoCode(
+      ctx({ ...tables, coach_promo_code_plans: links(PLAN) }),
+      "promo1",
+      updatePromoCodeInput.parse({ maxRedemptions: 9 }),
+      NOW,
+    );
+  });
+
+  it("an older app's edit (planId null) leaves a code's several plans alone", async () => {
+    const tables: Record<string, Row[]> = {
+      coach_profiles: [coach],
+      plans: [
+        { id: PLAN, coach_id: "c1", title: "Spins" },
+        { id: OTHER_PLAN, coach_id: "c1", title: "Edge Control" },
+      ],
+      coach_promo_codes: [promo()],
+      coach_promo_code_plans: links(PLAN, OTHER_PLAN),
+    };
+    const res = await updateCoachPromoCode(
+      ctx(tables),
+      "promo1",
+      updatePromoCodeInput.parse({ planId: null, maxRedemptions: 9 }),
+      NOW,
+    );
+    expect(res.plans).toHaveLength(2);
+    expect(res.maxRedemptions).toBe(9);
+    // With one plan, planId null from an older app is still "all plans", as before.
+    const single: Record<string, Row[]> = {
+      ...tables,
+      coach_promo_codes: [promo({ plan_id: PLAN })],
+      coach_promo_code_plans: links(PLAN),
+    };
+    expect(
+      (
+        await updateCoachPromoCode(
+          ctx(single),
+          "promo1",
+          updatePromoCodeInput.parse({ planId: null }),
+          NOW,
+        )
+      ).plans,
+    ).toEqual([]);
   });
 
   it("deletes the coach's code", async () => {
