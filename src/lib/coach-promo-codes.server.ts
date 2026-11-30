@@ -5,7 +5,8 @@
  * src/lib/plan-purchases.server.ts).
  *
  * Shaped like the app's "New promo code" sheet: a code unique per coach,
- * % off (1–100), $ off, or Free, for all of the coach's plans or one, a
+ * % off (1–100), $ off, or Free, for all of the coach's plans or the ones
+ * chosen (`coach_promo_code_plans`, migration 20261201120000), a
  * number of uses (1–999), and an optional end date. Each buyer may use a code
  * once. The discount is applied on the server: the purchase is charged the
  * discounted amount, and Gradus's 3% comes out of what's paid. A discount
@@ -57,7 +58,9 @@ export interface CoachPromoCodeDTO {
   discountType: PromoDiscountType;
   /** percent: 1–100; fixed: USD; free: null. */
   discountValue: number | null;
-  /** The one plan it applies to; null is all of the coach's plans. */
+  /** The plans it applies to; empty is all of the coach's plans. */
+  plans: { id: string; title: string }[];
+  /** Older apps: the plan when it applies to exactly one, else null. Read `plans`. */
   plan: { id: string; title: string } | null;
   maxRedemptions: number;
   /** Purchases delivered with it. */
@@ -90,7 +93,7 @@ type PromoRow = {
 };
 
 const PROMO_COLUMNS =
-  "id, coach_id, code, discount_type, discount_value, plan_id, plan:plans(id, title), max_redemptions, expires_at, active, created_at, updated_at";
+  "id, coach_id, code, discount_type, discount_value, plan_id, plan:plans!coach_promo_codes_plan_id_fkey(id, title), max_redemptions, expires_at, active, created_at, updated_at";
 
 /** Codes are typed any case; stored and matched upper-case. */
 export const normalizePromoCode = (code: string) => code.trim().toUpperCase();
@@ -114,7 +117,9 @@ const promoFields = {
   discountType: z.enum(["percent", "fixed", "free"]),
   /** percent: 1–100; fixed: USD off, up to two decimals; free: leave out. */
   discountValue: z.number().positive().max(100_000).multipleOf(0.01).nullable(),
-  /** One of the coach's plans; null (or left out) is all of them. */
+  /** The coach's plans it applies to; empty or null is all of them. Replaces `planId`. */
+  planIds: z.array(z.string().uuid()).max(200).nullable(),
+  /** Older apps: one of the coach's plans; null is all of them. `planIds` wins when both are sent. */
   planId: z.string().uuid().nullable(),
   /** Total uses, 1–999. */
   maxRedemptions: z.number().int().min(1).max(999),
@@ -125,9 +130,20 @@ const promoFields = {
 export const createPromoCodeInput = z.object({
   ...promoFields,
   discountValue: promoFields.discountValue.optional().default(null),
+  planIds: promoFields.planIds.optional(),
   planId: promoFields.planId.optional().default(null),
   expiresAt: promoFields.expiresAt.optional().default(null),
 });
+
+/** The plans chosen, from `planIds` or else `planId`: unique, and empty for all plans. Undefined when neither was sent. */
+function chosenPlanIds(input: {
+  planIds?: string[] | null;
+  planId?: string | null;
+}): string[] | undefined {
+  if (input.planIds !== undefined) return Array.from(new Set(input.planIds ?? []));
+  if (input.planId !== undefined) return input.planId ? [input.planId] : [];
+  return undefined;
+}
 
 /** Any of the fields, or `active: false` to disable the code. Rules spanning fields are checked against the saved code. */
 export const updatePromoCodeInput = z
@@ -168,18 +184,87 @@ async function callerCoachId(admin: Admin, userId: string): Promise<string> {
   return data.id as string;
 }
 
-/** The plan named is the coach's own. */
-async function checkOwnPlan(admin: Admin, coachId: string, planId: string | null) {
-  if (!planId) return;
+/** Every plan named is the coach's own. */
+async function checkOwnPlans(admin: Admin, coachId: string, planIds: string[]) {
+  if (planIds.length === 0) return;
   const { data, error } = await untyped(admin)
     .from("plans")
     .select("id")
-    .eq("id", planId)
-    .eq("coach_id", coachId)
-    .maybeSingle();
+    .in("id", planIds)
+    .eq("coach_id", coachId);
   if (error) dbError(error);
-  if (!data) throw invalid("A promo code can only apply to your own plans.");
+  if (((data ?? []) as unknown[]).length !== planIds.length) {
+    throw invalid("A promo code can only apply to your own plans.");
+  }
 }
+
+/** Postgres `undefined_table`, or PostgREST's schema-cache miss: the plans table isn't migrated yet. */
+const isMissingTable = (error: { code?: string } | null | undefined) =>
+  error?.code === "42P01" || error?.code === "PGRST205";
+
+type PlanRef = { id: string; title: string };
+const planRef = (p: { id: string; title: string | null }): PlanRef => ({
+  id: p.id,
+  title: p.title ?? "Untitled plan",
+});
+
+/**
+ * The plans each code applies to (empty: all plans), from `coach_promo_code_plans`. Before
+ * that migration is applied, from the code's own `plan_id`.
+ */
+async function plansByCode(admin: Admin, rows: PromoRow[]): Promise<Map<string, PlanRef[]>> {
+  const out = new Map<string, PlanRef[]>(rows.map((r) => [r.id, []]));
+  if (rows.length === 0) return out;
+  const { data, error } = await untyped(admin)
+    .from("coach_promo_code_plans")
+    .select("promo_code_id, plan_id, plan:plans(id, title)")
+    .in(
+      "promo_code_id",
+      rows.map((r) => r.id),
+    );
+  if (isMissingTable(error)) {
+    for (const r of rows) if (r.plan) out.set(r.id, [planRef(r.plan)]);
+    return out;
+  }
+  if (error) dbError(error);
+  for (const link of (data ?? []) as {
+    promo_code_id: string;
+    plan_id: string;
+    plan: { id: string; title: string | null } | null;
+  }[]) {
+    // Scoped by the link itself: a plan whose title can't be read still limits the code.
+    out.get(link.promo_code_id)?.push(planRef(link.plan ?? { id: link.plan_id, title: null }));
+  }
+  for (const list of out.values()) list.sort((a, b) => a.title.localeCompare(b.title));
+  return out;
+}
+
+/** Replaces the plans a code applies to. Before the migration, only one plan (or all) can be saved. */
+async function savePlans(admin: Admin, promoId: string, planIds: string[]): Promise<void> {
+  const cleared = await untyped(admin)
+    .from("coach_promo_code_plans")
+    .delete()
+    .eq("promo_code_id", promoId);
+  if (isMissingTable(cleared.error)) {
+    if (planIds.length > 1) {
+      throw new ApiError({
+        code: "promo_code_plans_unavailable",
+        status: 503,
+        message: "Choosing several plans for a code isn't available yet. Choose one or all plans.",
+      });
+    }
+    return;
+  }
+  if (cleared.error) dbError(cleared.error, "Couldn't save this promo code");
+  if (planIds.length === 0) return;
+  const { error } = await untyped(admin)
+    .from("coach_promo_code_plans")
+    .insert(planIds.map((plan_id) => ({ promo_code_id: promoId, plan_id })));
+  if (error) dbError(error, "Couldn't save this promo code");
+}
+
+/** What older apps read from `plan_id`: the plan when there's exactly one, else all (null). */
+const legacyPlanId = (planIds: string[]) => (planIds.length === 1 ? planIds[0] : null);
 
 type Usage = { count: number; revenueCents: number };
 
@@ -217,7 +302,12 @@ export function promoState(
   return "active";
 }
 
-const toDTO = (row: PromoRow, usage: Usage | undefined, now = new Date()): CoachPromoCodeDTO => {
+const toDTO = (
+  row: PromoRow,
+  usage: Usage | undefined,
+  plans: PlanRef[],
+  now = new Date(),
+): CoachPromoCodeDTO => {
   const redemptionCount = usage?.count ?? 0;
   const state = promoState(row, redemptionCount, now);
   return {
@@ -225,7 +315,8 @@ const toDTO = (row: PromoRow, usage: Usage | undefined, now = new Date()): Coach
     code: row.code,
     discountType: row.discount_type,
     discountValue: row.discount_value === null ? null : Number(row.discount_value),
-    plan: row.plan ? { id: row.plan.id, title: row.plan.title ?? "Untitled plan" } : null,
+    plans,
+    plan: plans.length === 1 ? plans[0]! : null,
     maxRedemptions: row.max_redemptions,
     redemptionCount,
     revenueCents: usage?.revenueCents ?? 0,
@@ -263,11 +354,14 @@ export async function listCoachPromoCodes(
 ): Promise<{ items: CoachPromoCodeDTO[] }> {
   const coachId = await callerCoachId(ctx.admin, ctx.userId);
   const rows = await coachPromoRows(ctx.admin, coachId);
-  const usage = await usageByCode(
-    ctx.admin,
-    rows.map((r) => r.id),
-  );
-  return { items: rows.map((r) => toDTO(r, usage.get(r.id), now)) };
+  const [usage, plans] = await Promise.all([
+    usageByCode(
+      ctx.admin,
+      rows.map((r) => r.id),
+    ),
+    plansByCode(ctx.admin, rows),
+  ]);
+  return { items: rows.map((r) => toDTO(r, usage.get(r.id), plans.get(r.id) ?? [], now)) };
 }
 
 /** For the seller dashboard: how many of the coach's codes are usable now, of all they have. */
@@ -306,8 +400,11 @@ export async function getCoachPromoCode(
 ): Promise<CoachPromoCodeDTO> {
   const coachId = await callerCoachId(ctx.admin, ctx.userId);
   const row = await ownPromoRow(ctx.admin, coachId, id);
-  const usage = await usageByCode(ctx.admin, [id]);
-  return toDTO(row, usage.get(id));
+  const [usage, plans] = await Promise.all([
+    usageByCode(ctx.admin, [id]),
+    plansByCode(ctx.admin, [row]),
+  ]);
+  return toDTO(row, usage.get(id), plans.get(id) ?? []);
 }
 
 /** `POST /api/v1/coach/promo-codes`. 409 `promo_code_taken` when the coach already has the code. */
@@ -320,7 +417,8 @@ export async function createCoachPromoCode(
   const discountValue = input.discountType === "free" ? null : input.discountValue;
   checkDiscount(input.discountType, discountValue);
   checkExpiry(input.expiresAt, now);
-  await checkOwnPlan(ctx.admin, coachId, input.planId);
+  const planIds = chosenPlanIds(input) ?? [];
+  await checkOwnPlans(ctx.admin, coachId, planIds);
 
   const { data, error } = await untyped(ctx.admin)
     .from("coach_promo_codes")
@@ -329,7 +427,7 @@ export async function createCoachPromoCode(
       code: input.code,
       discount_type: input.discountType,
       discount_value: discountValue,
-      plan_id: input.planId,
+      plan_id: legacyPlanId(planIds),
       max_redemptions: input.maxRedemptions,
       expires_at: input.expiresAt,
     })
@@ -337,7 +435,16 @@ export async function createCoachPromoCode(
     .single();
   if (isUniqueViolation(error)) throw codeTaken();
   if (error) dbError(error, "Couldn't save this promo code");
-  return toDTO(data as PromoRow, undefined, now);
+  const row = data as PromoRow;
+  try {
+    await savePlans(ctx.admin, row.id, planIds);
+  } catch (err) {
+    // Not saved for the plans chosen: don't leave a code that applies to all of them.
+    await untyped(ctx.admin).from("coach_promo_codes").delete().eq("id", row.id);
+    throw err;
+  }
+  const plans = await plansByCode(ctx.admin, [row]);
+  return toDTO(row, undefined, plans.get(row.id) ?? [], now);
 }
 
 /**
@@ -357,7 +464,14 @@ export async function updateCoachPromoCode(
   if (input.code !== undefined) patch.code = input.code;
   if (input.discountType !== undefined) patch.discount_type = input.discountType;
   if (input.discountValue !== undefined) patch.discount_value = input.discountValue;
-  if (input.planId !== undefined) patch.plan_id = input.planId;
+  let planIds = chosenPlanIds(input);
+  // An older app sees a code for several plans as `plan: null` and sends `planId: null` back
+  // with any edit: that isn't a switch to all plans, so the plans stay as they are.
+  if (input.planIds === undefined && input.planId === null) {
+    const saved = (await plansByCode(ctx.admin, [current])).get(current.id) ?? [];
+    if (saved.length > 1) planIds = undefined;
+  }
+  if (planIds !== undefined) patch.plan_id = legacyPlanId(planIds);
   if (input.maxRedemptions !== undefined) patch.max_redemptions = input.maxRedemptions;
   if (input.expiresAt !== undefined) patch.expires_at = input.expiresAt;
   if (input.active !== undefined) patch.active = input.active;
@@ -373,7 +487,11 @@ export async function updateCoachPromoCode(
         : Number(current.discount_value);
   checkDiscount(type, value);
   if (input.expiresAt !== undefined) checkExpiry(input.expiresAt, now);
-  if (input.planId !== undefined) await checkOwnPlan(ctx.admin, coachId, input.planId);
+  if (planIds !== undefined) {
+    await checkOwnPlans(ctx.admin, coachId, planIds);
+    // Before the row: if the plans can't be saved, the code isn't left applying to all of them.
+    await savePlans(ctx.admin, id, planIds);
+  }
 
   const { data, error } = await untyped(ctx.admin)
     .from("coach_promo_codes")
@@ -384,8 +502,12 @@ export async function updateCoachPromoCode(
     .single();
   if (isUniqueViolation(error)) throw codeTaken();
   if (error) dbError(error, "Couldn't save this promo code");
-  const usage = await usageByCode(ctx.admin, [id]);
-  return toDTO(data as PromoRow, usage.get(id), now);
+  const row = data as PromoRow;
+  const [usage, plans] = await Promise.all([
+    usageByCode(ctx.admin, [id]),
+    plansByCode(ctx.admin, [row]),
+  ]);
+  return toDTO(row, usage.get(id), plans.get(id) ?? [], now);
 }
 
 /**
@@ -482,7 +604,8 @@ export async function checkPromoForPlan(
   if (row.expires_at && new Date(row.expires_at) <= now) {
     return refused("expired", "This promo code has expired.");
   }
-  if (row.plan_id && row.plan_id !== args.planId) {
+  const plans = (await plansByCode(admin, [row])).get(row.id) ?? [];
+  if (plans.length > 0 && !plans.some((p) => p.id === args.planId)) {
     return refused("wrong_plan", "This promo code doesn't apply to this plan.");
   }
   if (args.originalAmountCents === 0) return refused("wrong_plan", "This plan is already free.");
