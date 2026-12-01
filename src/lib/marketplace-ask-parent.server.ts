@@ -13,6 +13,7 @@ import type { Database } from "@/integrations/supabase/types";
 import { ApiError } from "./api/errors";
 import { dbError } from "./db-error";
 import { athleteHouseholdUserIds, notifyUsers, type PushDeps } from "./push-notify.server";
+import { isSellerSuspended } from "./seller-suspension.server";
 
 type Admin = SupabaseClient<Database>;
 
@@ -77,7 +78,8 @@ export async function askParentToBuy(
     !plan ||
     plan.status !== "active" ||
     plan.coach.subscription_tier !== "coach_pro" ||
-    plan.coach.organization_id !== null
+    plan.coach.organization_id !== null ||
+    (await isSellerSuspended(admin, plan.coach.id))
   ) {
     throw new ApiError({ code: "not_found", status: 404, message: "Plan not found." });
   }

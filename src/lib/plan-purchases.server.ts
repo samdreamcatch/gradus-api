@@ -47,6 +47,7 @@ import {
   type PromoDiscountType,
 } from "./coach-promo-codes.server";
 import { dbError } from "./db-error";
+import { isSellerSuspended } from "./seller-suspension.server";
 import { createConnectStripeClient } from "./stripe-connect.server";
 import { guardianAthleteAccess } from "./team.server";
 
@@ -313,12 +314,14 @@ async function listingForSale(admin: Admin, planId: string): Promise<ListingForS
     .maybeSingle();
   if (error) dbError(error);
   const plan = data as ListingForSale | null;
-  // Only what the marketplace lists can be bought: active, by a Coach Pro coach outside a club.
+  // Only what the marketplace lists can be bought: active, by a Coach Pro coach outside a
+  // club, who isn't suspended.
   if (
     !plan ||
     plan.status !== "active" ||
     plan.coach.subscription_tier !== "coach_pro" ||
-    plan.coach.organization_id !== null
+    plan.coach.organization_id !== null ||
+    (await isSellerSuspended(admin, plan.coach.id))
   ) {
     throw new ApiError({ code: "not_found", status: 404, message: "Plan not found." });
   }

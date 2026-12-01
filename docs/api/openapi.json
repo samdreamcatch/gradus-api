@@ -24012,6 +24012,24 @@
                               "null"
                             ]
                           },
+                          "plans": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "id": {
+                                  "type": "string"
+                                },
+                                "title": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "id",
+                                "title"
+                              ]
+                            }
+                          },
                           "plan": {
                             "type": [
                               "object",
@@ -24072,6 +24090,7 @@
                           "code",
                           "discountType",
                           "discountValue",
+                          "plans",
                           "plan",
                           "maxRedemptions",
                           "redemptionCount",
@@ -24138,6 +24157,17 @@
                     "exclusiveMinimum": 0,
                     "maximum": 100000
                   },
+                  "planIds": {
+                    "type": [
+                      "array",
+                      "null"
+                    ],
+                    "items": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "maxItems": 200
+                  },
                   "planId": {
                     "type": [
                       "string",
@@ -24194,6 +24224,24 @@
                         "number",
                         "null"
                       ]
+                    },
+                    "plans": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "title": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "title"
+                        ]
+                      }
                     },
                     "plan": {
                       "type": [
@@ -24255,6 +24303,7 @@
                     "code",
                     "discountType",
                     "discountValue",
+                    "plans",
                     "plan",
                     "maxRedemptions",
                     "redemptionCount",
@@ -24330,6 +24379,24 @@
                         "null"
                       ]
                     },
+                    "plans": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "title": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "title"
+                        ]
+                      }
+                    },
                     "plan": {
                       "type": [
                         "object",
@@ -24390,6 +24457,7 @@
                     "code",
                     "discountType",
                     "discountValue",
+                    "plans",
                     "plan",
                     "maxRedemptions",
                     "redemptionCount",
@@ -24460,6 +24528,17 @@
                     "exclusiveMinimum": 0,
                     "maximum": 100000
                   },
+                  "planIds": {
+                    "type": [
+                      "array",
+                      "null"
+                    ],
+                    "items": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "maxItems": 200
+                  },
                   "planId": {
                     "type": [
                       "string",
@@ -24514,6 +24593,24 @@
                         "number",
                         "null"
                       ]
+                    },
+                    "plans": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "title": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "title"
+                        ]
+                      }
                     },
                     "plan": {
                       "type": [
@@ -24575,6 +24672,7 @@
                     "code",
                     "discountType",
                     "discountValue",
+                    "plans",
                     "plan",
                     "maxRedemptions",
                     "redemptionCount",

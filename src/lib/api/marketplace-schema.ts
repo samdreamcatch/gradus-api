@@ -262,7 +262,9 @@ export const coachPromoCodeSchema = z.object({
   discountType: z.enum(["percent", "fixed", "free"]),
   /** percent: 1–100; fixed: USD; free: null. */
   discountValue: z.number().nullable(),
-  /** The one plan it applies to; null is all of the coach's plans. */
+  /** The plans it applies to, by title; empty is all of the coach's plans. */
+  plans: z.array(z.object({ id: z.string(), title: z.string() })),
+  /** Older apps: the plan when it applies to exactly one; null otherwise. Read `plans`. */
   plan: z.object({ id: z.string(), title: z.string() }).nullable(),
   /** Total uses allowed (1–999). Each buyer may use a code once. */
   maxRedemptions: z.number().int(),
