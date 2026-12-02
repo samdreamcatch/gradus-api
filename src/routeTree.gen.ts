@@ -30,6 +30,7 @@ import { Route as AuthConfirmRouteImport } from './routes/auth.confirm'
 import { Route as AuthHandoffRouteImport } from './routes/auth.handoff'
 import { Route as BoardIndexRouteImport } from './routes/board.index'
 import { Route as BoardSlugRouteImport } from './routes/board.$slug'
+import { Route as CoachesProfileRouteImport } from './routes/coaches.profile'
 import { Route as DevPaywallPreviewRouteImport } from './routes/dev.paywall-preview'
 import { Route as EmailUnsubscribeRouteImport } from './routes/email/unsubscribe'
 import { Route as GTokenRouteImport } from './routes/g.$token'
@@ -491,6 +492,11 @@ const BoardIndexRoute = BoardIndexRouteImport.update({
 const BoardSlugRoute = BoardSlugRouteImport.update({
   id: '/board/$slug',
   path: '/board/$slug',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const CoachesProfileRoute = CoachesProfileRouteImport.update({
+  id: '/coaches/profile',
+  path: '/coaches/profile',
   getParentRoute: () => rootRouteImport,
 } as any)
 const DevPaywallPreviewRoute = DevPaywallPreviewRouteImport.update({
@@ -2503,6 +2509,7 @@ export interface FileRoutesByFullPath {
   '/auth/confirm': typeof AuthConfirmRoute
   '/auth/handoff': typeof AuthHandoffRoute
   '/board/$slug': typeof BoardSlugRoute
+  '/coaches/profile': typeof CoachesProfileRoute
   '/dev/paywall-preview': typeof DevPaywallPreviewRoute
   '/email/unsubscribe': typeof EmailUnsubscribeRoute
   '/g/$token': typeof GTokenRoute
@@ -2876,6 +2883,7 @@ export interface FileRoutesByTo {
   '/auth/confirm': typeof AuthConfirmRoute
   '/auth/handoff': typeof AuthHandoffRoute
   '/board/$slug': typeof BoardSlugRoute
+  '/coaches/profile': typeof CoachesProfileRoute
   '/dev/paywall-preview': typeof DevPaywallPreviewRoute
   '/email/unsubscribe': typeof EmailUnsubscribeRoute
   '/g/$token': typeof GTokenRoute
@@ -3255,6 +3263,7 @@ export interface FileRoutesById {
   '/auth/confirm': typeof AuthConfirmRoute
   '/auth/handoff': typeof AuthHandoffRoute
   '/board/$slug': typeof BoardSlugRoute
+  '/coaches/profile': typeof CoachesProfileRoute
   '/dev/paywall-preview': typeof DevPaywallPreviewRoute
   '/email/unsubscribe': typeof EmailUnsubscribeRoute
   '/g/$token': typeof GTokenRoute
@@ -3635,6 +3644,7 @@ export interface FileRouteTypes {
     | '/auth/confirm'
     | '/auth/handoff'
     | '/board/$slug'
+    | '/coaches/profile'
     | '/dev/paywall-preview'
     | '/email/unsubscribe'
     | '/g/$token'
@@ -4008,6 +4018,7 @@ export interface FileRouteTypes {
     | '/auth/confirm'
     | '/auth/handoff'
     | '/board/$slug'
+    | '/coaches/profile'
     | '/dev/paywall-preview'
     | '/email/unsubscribe'
     | '/g/$token'
@@ -4386,6 +4397,7 @@ export interface FileRouteTypes {
     | '/auth/confirm'
     | '/auth/handoff'
     | '/board/$slug'
+    | '/coaches/profile'
     | '/dev/paywall-preview'
     | '/email/unsubscribe'
     | '/g/$token'
@@ -4761,6 +4773,7 @@ export interface RootRouteChildren {
   AuthConfirmRoute: typeof AuthConfirmRoute
   AuthHandoffRoute: typeof AuthHandoffRoute
   BoardSlugRoute: typeof BoardSlugRoute
+  CoachesProfileRoute: typeof CoachesProfileRoute
   DevPaywallPreviewRoute: typeof DevPaywallPreviewRoute
   EmailUnsubscribeRoute: typeof EmailUnsubscribeRoute
   GTokenRoute: typeof GTokenRoute
@@ -5180,6 +5193,13 @@ declare module '@tanstack/react-router' {
       path: '/board/$slug'
       fullPath: '/board/$slug'
       preLoaderRoute: typeof BoardSlugRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/coaches/profile': {
+      id: '/coaches/profile'
+      path: '/coaches/profile'
+      fullPath: '/coaches/profile'
+      preLoaderRoute: typeof CoachesProfileRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/dev/paywall-preview': {
@@ -7991,6 +8011,7 @@ const rootRouteChildren: RootRouteChildren = {
   AuthConfirmRoute: AuthConfirmRoute,
   AuthHandoffRoute: AuthHandoffRoute,
   BoardSlugRoute: BoardSlugRoute,
+  CoachesProfileRoute: CoachesProfileRoute,
   DevPaywallPreviewRoute: DevPaywallPreviewRoute,
   EmailUnsubscribeRoute: EmailUnsubscribeRoute,
   GTokenRoute: GTokenRoute,
