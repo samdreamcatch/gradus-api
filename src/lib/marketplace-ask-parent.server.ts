@@ -57,7 +57,7 @@ export async function askParentToBuy(
   const planRes = await admin
     .from("plans")
     .select(
-      "id, title, status, coach:coach_profiles!inner(id, first_name, last_name, subscription_tier, organization_id)",
+      "id, title, status, listed, athlete_id, coach:coach_profiles!inner(id, first_name, last_name, subscription_tier, organization_id)",
     )
     .eq("id", planId)
     .maybeSingle();
@@ -66,6 +66,8 @@ export async function askParentToBuy(
     id: string;
     title: string;
     status: string;
+    listed?: boolean;
+    athlete_id?: string | null;
     coach: {
       id: string;
       first_name: string;
@@ -77,6 +79,8 @@ export async function askParentToBuy(
   if (
     !plan ||
     plan.status !== "active" ||
+    plan.listed === false ||
+    !!plan.athlete_id ||
     plan.coach.subscription_tier !== "coach_pro" ||
     plan.coach.organization_id !== null ||
     (await isSellerSuspended(admin, plan.coach.id))

@@ -214,6 +214,7 @@ export async function getPlanForViewer(
             weeks: marketplace.weeks,
             sessionsPerWeek: marketplace.sessionsPerWeek,
             lessonCount: marketplace.lessonCount,
+            listed: marketplace.listed,
           }
         : {}),
       // Only the owner can load the image (the plan-media storage policies).
