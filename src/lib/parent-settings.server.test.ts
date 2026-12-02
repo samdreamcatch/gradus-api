@@ -805,6 +805,37 @@ describe("setParentAthleteCoachSports", () => {
         opts: undefined,
         filters: scoped,
       },
+      // The goals follow the primary coach (K8): tennis has none, so the coach
+      // who just took it on becomes primary and its goals are stamped with them…
+      {
+        op: "upsert",
+        table: "athlete_primary_coaches",
+        payload: { athlete_id: A, sport: "tennis", coach_id: C },
+        opts: { onConflict: "athlete_id,sport", ignoreDuplicates: true },
+        filters: [],
+      },
+      {
+        op: "update",
+        table: "athlete_goals",
+        payload: { coach_id: C },
+        opts: undefined,
+        filters: [
+          ["eq", "athlete_id", A],
+          ["eq", "sport", "tennis"],
+        ],
+      },
+      // …and figure skating, which this coach dropped and nobody else covers,
+      // keeps its goals with no coach, so unlinking this coach won't delete them.
+      {
+        op: "update",
+        table: "athlete_goals",
+        payload: { coach_id: null },
+        opts: undefined,
+        filters: [
+          ["eq", "athlete_id", A],
+          ["eq", "sport", "figure_skating"],
+        ],
+      },
     ]);
   });
 

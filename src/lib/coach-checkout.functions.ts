@@ -1,4 +1,9 @@
-import { FOUNDING_PRO_TRIAL_DAYS } from "@/lib/paywall-flag";
+import { FOUNDING_PRO_TRIAL_DAYS, isReservedPromoCode } from "@/lib/paywall-flag";
+import {
+  type CheckoutPromo,
+  PROMO_TRIAL_METADATA_KEY,
+  planCheckoutStart,
+} from "@/lib/checkout-free-start";
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
@@ -41,6 +46,10 @@ export const startCoachCheckout = createServerFn({ method: "POST" })
       const stripe = createStripeClient(env);
       const { userId, supabase } = context;
       const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+      // Billed through a store: a second plan here would charge twice (§6.8 B 4).
+      const { webCheckoutRefusal } = await import("@/lib/app-store-guards.server");
+      const refusal = await webCheckoutRefusal(supabaseAdmin, userId, "coach");
+      if (refusal) return { error: refusal };
 
       // Look up email + existing customer id + promo code from coach profile.
       const { data: profile } = await supabase
@@ -84,6 +93,8 @@ export const startCoachCheckout = createServerFn({ method: "POST" })
       // Duplicate guard: after customer resolution, if this coach already has
       // an active-ish subscription in Stripe, do NOT open a new checkout —
       // direct them to use the tier-switch path instead.
+      // Free-months codes already used by this customer (one free trial per code).
+      const usedTrialCodes = new Set<string>();
       if (customerId) {
         const existing = await stripe.subscriptions.list({
           customer: customerId,
@@ -98,6 +109,10 @@ export const startCoachCheckout = createServerFn({ method: "POST" })
             error:
               "You already have an active subscription. Use “Switch plan” instead of starting a new checkout.",
           };
+        }
+        for (const s of existing.data) {
+          const used = s.metadata?.[PROMO_TRIAL_METADATA_KEY];
+          if (used) usedTrialCodes.add(used);
         }
       }
 
@@ -116,22 +131,36 @@ export const startCoachCheckout = createServerFn({ method: "POST" })
       //     settings render it consistently.
       //  2. Profile already has an attributed "forever" percent_off code
       //     (existing behaviour). Attached as a lifetime discount.
-      let discountPromoId: string | undefined;
+      // A 100%-off months code starts as a trial instead (see checkout-free-start.ts).
       let promoCodeToPersist: string | undefined;
+      let checkoutPromo: CheckoutPromo | null = null;
+      let typedPromoCode: string | undefined;
 
       const tier: "coach" | "coach_pro" = isProPrice ? "coach_pro" : "coach";
-      let cardRequiredForPromo = true;
+      const toCheckoutPromo = (row: {
+        percent_off: number | null;
+        duration: string | null;
+        duration_in_months: number | null;
+        stripe_promo_id_sandbox: string | null;
+        stripe_promo_id_live: string | null;
+      }): CheckoutPromo => ({
+        percentOff: row.percent_off ?? 0,
+        duration: row.duration === "repeating" ? "repeating" : "forever",
+        durationInMonths: row.duration_in_months ?? null,
+        stripePromoId:
+          (env === "sandbox" ? row.stripe_promo_id_sandbox : row.stripe_promo_id_live) ?? null,
+      });
 
       if (data.promoCode) {
         const typed = await supabaseAdmin
           .from("promo_codes")
           .select(
-            "code, active, percent_off, duration, duration_in_months, card_required, applies_to_plans, stripe_promo_id_sandbox, stripe_promo_id_live",
+            "code, active, percent_off, duration, duration_in_months, applies_to_plans, stripe_promo_id_sandbox, stripe_promo_id_live",
           )
           .eq("code", data.promoCode)
           .maybeSingle();
         const row = typed.data;
-        if (!row || !row.active) {
+        if (!row || !row.active || isReservedPromoCode(row.code)) {
           return { error: "That promo code isn't valid." };
         }
         if (row.duration !== "repeating") {
@@ -149,67 +178,79 @@ export const startCoachCheckout = createServerFn({ method: "POST" })
               : allowed.join(", ");
           return { error: `This code only applies to ${label}.` };
         }
-        const id = env === "sandbox" ? row.stripe_promo_id_sandbox : row.stripe_promo_id_live;
-        if (!id) {
-          return {
-            error: `Promo ${row.code} isn't set up in ${env} yet. Sync it from Admin → Promo codes.`,
-          };
-        }
-        discountPromoId = id;
-        promoCodeToPersist = row.code;
-        cardRequiredForPromo = row.card_required !== false;
+        checkoutPromo = toCheckoutPromo(row);
+        typedPromoCode = row.code;
       } else if (profile?.promo_code) {
         const promoLookup = await supabaseAdmin
           .from("promo_codes")
           .select(
-            "code, active, percent_off, duration, card_required, applies_to_plans, stripe_promo_id_sandbox, stripe_promo_id_live",
+            "code, active, percent_off, duration, duration_in_months, applies_to_plans, stripe_promo_id_sandbox, stripe_promo_id_live",
           )
           .eq("code", profile.promo_code)
           .maybeSingle();
         const promo = promoLookup.data;
-        // Honor both forever codes (FOUNDING_COACH) and repeating ones
+        // Honor forever codes and repeating ones
         // (WILSON / PRACTICE / WELCOME_BACK) that were attached to the
         // profile at signup or when leaving a club.
         if (
           promo &&
           promo.active &&
+          !isReservedPromoCode(promo.code) &&
           (promo.percent_off ?? 0) > 0 &&
           ["forever", "repeating"].includes(promo.duration ?? "forever")
         ) {
           const allowed = (promo.applies_to_plans ?? ["coach", "coach_pro"]) as string[];
           if (allowed.includes(tier)) {
-            const id =
-              env === "sandbox" ? promo.stripe_promo_id_sandbox : promo.stripe_promo_id_live;
-            if (id) {
-              discountPromoId = id;
-              cardRequiredForPromo = promo.card_required !== false;
-            } else {
-              console.warn(
-                `Promo ${profile.promo_code} not yet minted in ${env}; falling back to full price.`,
-              );
-            }
+            checkoutPromo = toCheckoutPromo(promo);
           }
         }
       }
 
-      // Founding-coach one-time 1-month Coach Pro trial. Only fires when
-      // no other promo code is being redeemed at checkout (typed codes and
-      // profile-attached forever codes win) and the coach hasn't used the
-      // trial before. The free founding trial days remain, but a card is collected up
-      // front so the first charge after the trial can't silently fail.
-      const useFoundingProTrial =
-        !discountPromoId &&
-        isProPrice &&
-        Boolean(profile?.founding_coach) &&
-        !profile?.founding_pro_trial_used;
+      // Founding-coach one-time Coach Pro trial. Only fires when no promo
+      // shapes this checkout (typed codes and profile-attached codes win) and
+      // the coach hasn't used the trial before.
+      const foundingTrialEligible =
+        isProPrice && Boolean(profile?.founding_coach) && !profile?.founding_pro_trial_used;
 
-      // Card is required to start ANY trial or discounted subscription.
-      // `promo_codes.card_required` is still stored and editable in admin,
-      // but while this constant is true the checkout path ignores a `false`
-      // value. Flip to false to re-honor per-code card-free starts.
-      const ALWAYS_REQUIRE_CARD = true;
-      const paymentMethodCollection: "always" | "if_required" =
-        ALWAYS_REQUIRE_CARD || cardRequiredForPromo ? "always" : "if_required";
+      let start = planCheckoutStart({
+        promo: checkoutPromo,
+        foundingTrialDays: foundingTrialEligible ? FOUNDING_PRO_TRIAL_DAYS : null,
+        now: new Date(),
+      });
+      // A free-months trial runs once per code per coach. Stripe cancels a
+      // no-card trial on its own, so without this a coach could check out
+      // again and again for more free months.
+      const trialCode = start.trialEnd ? (typedPromoCode ?? profile?.promo_code ?? null) : null;
+      if (trialCode && usedTrialCodes.has(trialCode)) {
+        if (typedPromoCode) {
+          return {
+            error: `You've already used ${typedPromoCode}. Remove the code to continue.`,
+          };
+        }
+        start = planCheckoutStart({
+          promo: null,
+          foundingTrialDays: foundingTrialEligible ? FOUNDING_PRO_TRIAL_DAYS : null,
+          now: new Date(),
+        });
+      }
+      if (typedPromoCode) {
+        if (!start.promoUsed) {
+          return {
+            error: `Promo ${typedPromoCode} isn't set up in ${env} yet. Sync it from Admin → Promo codes.`,
+          };
+        }
+        promoCodeToPersist = typedPromoCode;
+      } else if (checkoutPromo && start.missingCoupon) {
+        console.warn(
+          `Promo ${profile?.promo_code} not yet minted in ${env}; falling back to full price.`,
+        );
+        start = planCheckoutStart({
+          promo: null,
+          foundingTrialDays: foundingTrialEligible ? FOUNDING_PRO_TRIAL_DAYS : null,
+          now: new Date(),
+        });
+      }
+      const useFoundingProTrial = Boolean(start.trialPeriodDays);
 
       const session = await stripe.checkout.sessions.create({
         line_items: [{ price: stripePrice.id, quantity: 1 }],
@@ -218,13 +259,20 @@ export const startCoachCheckout = createServerFn({ method: "POST" })
         return_url: data.returnUrl,
         customer: customerId,
         subscription_data: {
-          metadata: { userId },
-          ...(useFoundingProTrial && { trial_period_days: FOUNDING_PRO_TRIAL_DAYS }),
+          metadata: {
+            userId,
+            ...(start.trialEnd && trialCode && { [PROMO_TRIAL_METADATA_KEY]: trialCode }),
+          },
+          ...(start.trialPeriodDays && { trial_period_days: start.trialPeriodDays }),
+          ...(start.trialEnd && { trial_end: start.trialEnd }),
+          ...(start.cancelTrialWithoutCard && {
+            trial_settings: { end_behavior: { missing_payment_method: "cancel" as const } },
+          }),
         },
         metadata: { userId },
-        payment_method_collection: paymentMethodCollection,
-        ...(discountPromoId && {
-          discounts: [{ promotion_code: discountPromoId }],
+        payment_method_collection: start.paymentMethodCollection,
+        ...(start.discountPromoId && {
+          discounts: [{ promotion_code: start.discountPromoId }],
         }),
       });
 
@@ -348,6 +396,11 @@ export const changeCoachSubscription = createServerFn({ method: "POST" })
   .handler(async ({ data, context }): Promise<ChangeSubscriptionResult> => {
     const { userId, supabase } = context;
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    // Only the plan in force is the store's to change; a web plan kept beside
+    // an Apple or Google Play plan stays the coach's to change here (§6.8 B 4).
+    const { liveStorePlan, storeBilledMessage } = await import("@/lib/app-store-guards.server");
+    const store = await liveStorePlan(supabaseAdmin, userId, "coach");
+    if (store?.inForce) return { error: storeBilledMessage(store) };
     const { data: profile } = await supabase
       .from("coach_profiles")
       .select("stripe_customer_id, stripe_subscription_id, subscription_environment")

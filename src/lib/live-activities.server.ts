@@ -17,6 +17,15 @@
  *
  * Only signed-in follows (`board_follows.user_id`) can be pushed; anonymous
  * device follows have no tokens.
+ *
+ * Android (Android PRD §6.9, Appendix A S-13) has no push-to-start token: on
+ * the same `planActivities` decisions, the same fingerprint dedupe and the
+ * same limit, followers' ordinary `device_tokens` (platform `android`) get a
+ * high-priority FCM data message whose `gradus` key holds the JSON
+ * `{type:"board_activity", v:1, action:"start"|"update"|"end", activityKey,
+ * attributes, state}`; the app posts or updates its ongoing notification.
+ * `live_activity_sessions.platform` keeps an iPhone's and an Android phone's
+ * bookkeeping apart on one account.
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/integrations/supabase/types";
@@ -30,6 +39,7 @@ import {
   type ApnsRequest,
 } from "./apns.server";
 import { findMySkaters, type SkaterMatch } from "./board-skaters";
+import { fcmConfigFromEnv, sendFcmRequest, type FcmConfig, type FcmOutcome } from "./fcm.server";
 import { normalizeName, type BoardPayload } from "./board-types";
 import { dbError } from "./db-error";
 
@@ -249,6 +259,9 @@ function endedState(lastState: string, now: number): ContentState {
 export type LiveActivitySyncDeps = {
   config?: ApnsConfig | null;
   send?: typeof sendApnsRequest;
+  /** `undefined` = read from the environment; `null` = FCM not configured (no Android sends). */
+  fcmConfig?: FcmConfig | null;
+  sendFcm?: typeof sendFcmRequest;
   now?: () => number;
   /** How many followers are reconciled at once. */
   concurrency?: number;
@@ -276,7 +289,19 @@ type SessionRow = {
   last_state: string;
   started_at: string;
   ended_at: string | null;
+  /** `ios` (the default, and every row from before the column existed) or `android`. */
+  platform?: "ios" | "android" | null;
 };
+
+/** The ordinary device tokens of Android followers (`device_tokens`, platform `android`). */
+type AndroidTokenRow = { user_id: string; token: string };
+
+/** The column or the widened unique key is not there yet: the migration is pending. */
+const isMissingPlatformColumn = (error: { code?: string; message?: string } | null | undefined) =>
+  error?.code === "42703" ||
+  error?.code === "PGRST204" ||
+  error?.code === "42P10" ||
+  /platform|no unique or exclusion constraint/i.test(error?.message ?? "");
 
 /** Content becomes stale on the Lock Screen if no update arrives in this long (matches the app's local `staleDate`). */
 const STALE_AFTER_SECONDS = 180;
@@ -323,8 +348,10 @@ export async function syncBoardLiveActivities(
   };
   if (!payload) return { ...report, skipped: "no_payload" };
   const config = deps.config === undefined ? apnsConfigFromEnv() : deps.config;
-  if (!config) return { ...report, skipped: "no_config" };
+  const fcm = deps.fcmConfig === undefined ? fcmConfigFromEnv() : deps.fcmConfig;
+  if (!config && !fcm) return { ...report, skipped: "no_config" };
   const send = deps.send ?? sendApnsRequest;
+  const sendFcm = deps.sendFcm ?? sendFcmRequest;
   const now = deps.now?.() ?? Date.now();
   const nowIso = new Date(now).toISOString();
   const nowSec = unixSeconds(now);
@@ -344,11 +371,7 @@ export async function syncBoardLiveActivities(
 
   const [followsRes, sessionsRes] = await Promise.all([
     db.from("board_follows").select("user_id, skater_name").eq("competition_slug", slug),
-    db
-      .from("live_activity_sessions")
-      .select("user_id, activity_key, last_state, started_at, ended_at")
-      .eq("competition_slug", slug)
-      .is("ended_at", null),
+    db.from("live_activity_sessions").select("*").eq("competition_slug", slug).is("ended_at", null),
   ]);
   if (followsRes.error) dbError(followsRes.error);
   if (sessionsRes.error) dbError(sessionsRes.error);
@@ -359,18 +382,36 @@ export async function syncBoardLiveActivities(
     namesByUser.set(f.user_id, [...(namesByUser.get(f.user_id) ?? []), f.skater_name]);
   }
   report.followers = namesByUser.size;
-  const openSessions = (sessionsRes.data ?? []) as SessionRow[];
+  const allOpenSessions = (sessionsRes.data ?? []) as SessionRow[];
+  const openSessions = allOpenSessions.filter((s) => (s.platform ?? "ios") === "ios");
+  const openAndroidSessions = allOpenSessions.filter((s) => s.platform === "android");
   // Users who unfollowed everything still have activities to end.
   const userIds = Array.from(
-    new Set([...namesByUser.keys(), ...openSessions.map((s) => s.user_id)]),
+    new Set([...namesByUser.keys(), ...allOpenSessions.map((s) => s.user_id)]),
   );
   if (userIds.length === 0) return { ...report, skipped: "no_followers" };
 
-  const tokensRes = await db
-    .from("live_activity_tokens")
-    .select("user_id, token, kind, activity_key")
-    .in("user_id", userIds);
+  const [tokensRes, androidRes] = await Promise.all([
+    config
+      ? db
+          .from("live_activity_tokens")
+          .select("user_id, token, kind, activity_key")
+          .in("user_id", userIds)
+      : Promise.resolve({ data: [], error: null }),
+    fcm
+      ? db
+          .from("device_tokens")
+          .select("user_id, token")
+          .in("user_id", userIds)
+          .eq("platform", "android")
+      : Promise.resolve({ data: [], error: null }),
+  ]);
   if (tokensRes.error) dbError(tokensRes.error);
+  if (androidRes.error) dbError(androidRes.error);
+  const androidTokens = new Map<string, string[]>();
+  for (const t of (androidRes.data ?? []) as AndroidTokenRow[]) {
+    androidTokens.set(t.user_id, [...(androidTokens.get(t.user_id) ?? []), t.token]);
+  }
   const startTokens = new Map<string, string[]>();
   const updateTokens = new Map<string, string[]>(); // `${user}|${key}` → tokens
   for (const t of (tokensRes.data ?? []) as TokenRow[]) {
@@ -385,6 +426,7 @@ export async function syncBoardLiveActivities(
   for (const s of openSessions) sessions.set(`${s.user_id}|${s.activity_key}`, s);
 
   const dead: string[] = [];
+  const deadAndroid: string[] = [];
   const sessionRows: Record<string, unknown>[] = [];
 
   const sendAll = async (
@@ -395,6 +437,7 @@ export async function syncBoardLiveActivities(
   ): Promise<{ delivered: number; transient: number }> => {
     let delivered = 0;
     let transient = 0;
+    if (!config) return { delivered, transient };
     await Promise.all(
       tokens.map(async (token) => {
         const req: ApnsRequest = {
@@ -429,27 +472,110 @@ export async function syncBoardLiveActivities(
     return { delivered, transient };
   };
 
+  /**
+   * The Android twin of `sendAll`: one high-priority data message per token,
+   * the whole payload as a JSON string under `gradus` (S-13). `uid` names the
+   * account so a notification left over from another account is refused.
+   */
+  const sendAllAndroid = async (
+    userId: string,
+    tokens: string[],
+    action: "start" | "update" | "end",
+    plan: ActivityPlan,
+    expiresInSeconds: number,
+  ): Promise<{ delivered: number; transient: number }> => {
+    let delivered = 0;
+    let transient = 0;
+    if (!fcm) return { delivered, transient };
+    const gradus = JSON.stringify({
+      type: "board_activity",
+      v: 1,
+      action,
+      activityKey: plan.attributes.activityKey,
+      attributes: plan.attributes,
+      state: plan.state,
+    });
+    await Promise.all(
+      tokens.map(async (token) => {
+        let outcome: FcmOutcome;
+        try {
+          outcome = await sendFcm(fcm, {
+            token,
+            data: { gradus, uid: userId },
+            priority: "high",
+            ttlSeconds: expiresInSeconds,
+            collapseKey: `board:${plan.attributes.activityKey}`.slice(0, 64),
+          });
+        } catch (err) {
+          outcome = {
+            ok: false,
+            status: 0,
+            reason: `SenderError: ${err instanceof Error ? err.message : String(err)}`,
+            dead: false,
+          };
+        }
+        if (outcome.ok) delivered += 1;
+        else if (outcome.dead) deadAndroid.push(token);
+        else {
+          transient += 1;
+          console.warn("[live-activities] fcm send failed", {
+            status: outcome.status,
+            reason: outcome.reason,
+          });
+        }
+      }),
+    );
+    return { delivered, transient };
+  };
+
+  /**
+   * Session bookkeeping, keyed by platform. Before the `platform` migration
+   * (20261128130000) the column and the widened unique key are not there:
+   * iOS rows then go through the old key, Android rows wait (the next
+   * refresh sends again, which the app's own dedupe absorbs).
+   */
+  const upsertSessions = async (
+    rows: Record<string, unknown>[],
+    opts: { ignoreDuplicates?: boolean; select?: boolean } = {},
+  ): Promise<{ data: { activity_key: string }[] | null; error: { message: string } | null }> => {
+    const run = (payload: Record<string, unknown>[], onConflict: string) => {
+      const q = db.from("live_activity_sessions").upsert(payload, {
+        onConflict,
+        ignoreDuplicates: opts.ignoreDuplicates === true,
+      });
+      return opts.select ? q.select("activity_key") : q;
+    };
+    const first = await run(rows, "user_id,activity_key,platform");
+    if (!first.error || !isMissingPlatformColumn(first.error)) return first;
+    const ios = rows
+      .filter((r) => r.platform !== "android")
+      .map(({ platform: _platform, ...rest }) => rest);
+    if (ios.length === 0) return { data: [], error: null };
+    return run(ios, "user_id,activity_key");
+  };
+
   const claimSession = async (
     userId: string,
     key: string,
     fingerprint: string,
+    platform: "ios" | "android" = "ios",
   ): Promise<boolean> => {
     // The row is the lock: two overlapping syncs both try to insert, only one succeeds.
-    const res = await db
-      .from("live_activity_sessions")
-      .upsert(
+    const res = await upsertSessions(
+      [
         {
           user_id: userId,
           competition_slug: slug,
           activity_key: key,
+          platform,
           last_state: fingerprint,
           started_at: nowIso,
           updated_at: nowIso,
           ended_at: null,
         },
-        { onConflict: "user_id,activity_key", ignoreDuplicates: true },
-      )
-      .select("activity_key");
+      ],
+      { ignoreDuplicates: true, select: true },
+    );
     if (res.error) {
       console.error("[live-activities] session claim failed", res.error);
       return false;
@@ -457,8 +583,18 @@ export async function syncBoardLiveActivities(
     return ((res.data ?? []) as { activity_key: string }[]).length > 0;
   };
 
-  const releaseSession = async (userId: string, key: string): Promise<void> => {
-    await db.from("live_activity_sessions").delete().eq("user_id", userId).eq("activity_key", key);
+  const releaseSession = async (
+    userId: string,
+    key: string,
+    platform: "ios" | "android" = "ios",
+  ): Promise<void> => {
+    let q = db
+      .from("live_activity_sessions")
+      .delete()
+      .eq("user_id", userId)
+      .eq("activity_key", key);
+    if (platform === "android") q = q.eq("platform", "android");
+    await q;
   };
 
   const reconcileUser = async (userId: string): Promise<void> => {
@@ -492,6 +628,7 @@ export async function syncBoardLiveActivities(
             user_id: userId,
             competition_slug: slug,
             activity_key: key,
+            platform: "ios",
             last_state: fingerprint,
             updated_at: nowIso,
             ended_at: null,
@@ -566,6 +703,7 @@ export async function syncBoardLiveActivities(
         user_id: userId,
         competition_slug: slug,
         activity_key: session.activity_key,
+        platform: "ios",
         last_state: session.last_state,
         updated_at: nowIso,
         ended_at: nowIso,
@@ -573,17 +711,121 @@ export async function syncBoardLiveActivities(
     }
   };
 
-  await mapLimit(userIds, deps.concurrency ?? 8, reconcileUser);
+  const androidSessions = new Map<string, SessionRow>();
+  for (const s of openAndroidSessions) androidSessions.set(`${s.user_id}|${s.activity_key}`, s);
+
+  /** The Android half of one follower: same plans, same fingerprints, one data message per change. */
+  const reconcileAndroidUser = async (userId: string): Promise<void> => {
+    const tokens = androidTokens.get(userId) ?? [];
+    const names = namesByUser.get(userId) ?? [];
+    const plans = names.length ? planActivities(findMySkaters(payload, names), board, now) : [];
+    const wanted = new Set(plans.map((p) => p.attributes.activityKey));
+
+    if (tokens.length > 0) {
+      for (const plan of plans) {
+        const key = plan.attributes.activityKey;
+        const fingerprint = stateFingerprint(plan.state);
+        const session = androidSessions.get(`${userId}|${key}`);
+        if (session) {
+          if (session.last_state === fingerprint) continue;
+          const { delivered } = await sendAllAndroid(
+            userId,
+            tokens,
+            "update",
+            plan,
+            UPDATE_EXPIRY_SECONDS,
+          );
+          if (delivered > 0) {
+            report.updated += 1;
+            sessionRows.push({
+              user_id: userId,
+              competition_slug: slug,
+              activity_key: key,
+              platform: "android",
+              last_state: fingerprint,
+              updated_at: nowIso,
+              ended_at: null,
+            });
+          }
+          continue;
+        }
+        if (!(await claimSession(userId, key, fingerprint, "android"))) continue;
+        const { delivered, transient } = await sendAllAndroid(
+          userId,
+          tokens,
+          "start",
+          plan,
+          START_EXPIRY_SECONDS,
+        );
+        if (delivered > 0) report.started += 1;
+        else if (transient > 0) await releaseSession(userId, key, "android");
+      }
+    }
+
+    for (const [sessionKey, session] of androidSessions) {
+      if (session.user_id !== userId || wanted.has(session.activity_key)) continue;
+      if (tokens.length > 0) {
+        const attributes = attributesFromKey(session.activity_key, board);
+        const { delivered, transient } = await sendAllAndroid(
+          userId,
+          tokens,
+          "end",
+          { attributes, state: endedState(session.last_state, now) },
+          END_EXPIRY_SECONDS,
+        );
+        if (delivered === 0 && transient > 0) continue; // retry on the next refresh
+      }
+      report.ended += 1;
+      sessionRows.push({
+        user_id: userId,
+        competition_slug: slug,
+        activity_key: session.activity_key,
+        platform: "android",
+        last_state: session.last_state,
+        updated_at: nowIso,
+        ended_at: nowIso,
+      });
+      void sessionKey;
+    }
+  };
+
+  await mapLimit(userIds, deps.concurrency ?? 8, async (userId) => {
+    if (config) await reconcileUser(userId);
+    if (fcm) await reconcileAndroidUser(userId);
+  });
 
   if (sessionRows.length) {
-    const up = await db
-      .from("live_activity_sessions")
-      .upsert(sessionRows, { onConflict: "user_id,activity_key" });
+    const up = await upsertSessions(sessionRows);
     if (up.error) console.error("[live-activities] session bookkeeping failed", up.error);
   }
   if (dead.length) {
     const del = await db.from("live_activity_tokens").delete().in("token", dead);
     if (del.error) console.error("[live-activities] pruning dead tokens failed", del.error);
   }
+  if (deadAndroid.length) {
+    const del = await db.from("device_tokens").delete().in("token", deadAndroid);
+    if (del.error) console.error("[live-activities] pruning dead FCM tokens failed", del.error);
+  }
   return report;
+}
+
+/**
+ * The attributes an `end` message carries for a session whose plan is gone:
+ * the key names the slug, the event file and the normalized skater; the
+ * app matches on `activityKey` and only needs the rest to be strings.
+ */
+function attributesFromKey(
+  activityKey: string,
+  board: { slug: string; name: string },
+): ActivityAttributes {
+  const [, file = "", name = ""] = activityKey.split("|");
+  return {
+    activityKey,
+    slug: board.slug,
+    competitionName: board.name,
+    skaterName: name,
+    eventName: file,
+    segment: "",
+    rink: "",
+  };
 }

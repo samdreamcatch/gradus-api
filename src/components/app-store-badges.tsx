@@ -4,6 +4,26 @@ import { APP_STORE_URL, openInAppOrStore } from "@/lib/open-in-app";
 import { cn } from "@/lib/utils";
 
 export { APP_STORE_URL };
+export const PLAY_STORE_URL = "https://play.google.com/store/apps/details?id=training.gradus.app";
+
+/** Which apps sell plans right now (`getWebCheckoutState`). */
+export type StoresSelling = { apple: boolean; play: boolean };
+
+/** "Plans are sold in the Gradus iPhone app." / "… Android app." / "… iPhone and Android apps." */
+export function storesSellingSentence(stores: StoresSelling, subject = "Plans are"): string {
+  if (stores.apple && stores.play) return `${subject} sold in the Gradus iPhone and Android apps.`;
+  if (stores.play) return `${subject} sold in the Gradus Android app.`;
+  return `${subject} sold in the Gradus iPhone app.`;
+}
+
+/** The subscribe link(s) a web page shows while checkout is closed: one per app that sells. */
+export function storeSubscribeLinks(stores: StoresSelling): { href: string; label: string }[] {
+  const links: { href: string; label: string }[] = [];
+  if (stores.apple || !stores.play)
+    links.push({ href: APP_STORE_URL, label: "Subscribe in the iPhone app" });
+  if (stores.play) links.push({ href: PLAY_STORE_URL, label: "Subscribe in the Android app" });
+  return links;
+}
 
 function PlayIcon({ className = "" }: { className?: string }) {
   return (

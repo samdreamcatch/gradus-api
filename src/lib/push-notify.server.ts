@@ -1,9 +1,10 @@
 /**
  * Push notifications to users (PRD §6.6 "Triggers" and "Payload shape").
  *
- * `notifyUsers` resolves each user's iOS device tokens, builds the APNs
- * payload for each recipient (it names them in `gradus.uid`), sends every
- * token in parallel, and deletes tokens APNs reports as dead. It never throws and never blocks the calling action beyond the
+ * `notifyUsers` resolves each user's iOS and Android device tokens, builds the
+ * APNs payload or the FCM data message for each recipient (it names them in
+ * `gradus.uid` / `uid`), sends every token in parallel, and deletes tokens
+ * the services report as dead. It never throws and never blocks the calling action beyond the
  * `inBackground` contract in `background.ts` — a push failure never fails a
  * message send, a plan activation, or a webhook (PRD §4.1 rule 7).
  *
@@ -22,6 +23,7 @@ import {
   type ApnsRequest,
 } from "./apns.server";
 import { chunks, eachLimited } from "./db-batch";
+import { fcmConfigFromEnv, sendFcmRequest, type FcmConfig, type FcmPriority } from "./fcm.server";
 import { recordNotifications } from "./notifications.server";
 import { teamPlanActive, teamPlanActiveFrom } from "./team.server";
 
@@ -95,7 +97,20 @@ export type PushDeps = {
   /** `undefined` = read from the environment; `null` = APNs not configured. */
   config?: ApnsConfig | null;
   send?: typeof sendApnsRequest;
+  /** `undefined` = read from the environment; `null` = FCM not configured (Android PRD S-3). */
+  fcmConfig?: FcmConfig | null;
+  sendFcm?: typeof sendFcmRequest;
 };
+
+type DeviceTokenRow = { token: string; user_id: string; platform: string };
+
+/** The platforms a push can reach right now: each needs its sender configured. */
+function platformsFor(apns: ApnsConfig | null, fcm: FcmConfig | null): string[] {
+  const out: string[] = [];
+  if (apns) out.push("ios");
+  if (fcm) out.push("android");
+  return out;
+}
 
 /** Notification Center shows about this much of a body before truncating. */
 const BODY_LIMIT = 160;
@@ -144,11 +159,44 @@ export function pushPayload(
   return { payload: { aps, gradus }, pushType: "alert", priority: 10 };
 }
 
+/**
+ * The FCM data message for `message` (Android PRD §6.6, S-3), addressed to
+ * `recipientUserId`. Data-only, strings only: the same `type`, `route`, `v`
+ * and `uid` the APNs payload carries under `gradus`, plus the title, body,
+ * `threadId`, `category` and `collapseId` the app renders from. Silent pokes
+ * carry no title, body or category and go at normal priority; everything
+ * user-visible is high priority and must post a notification.
+ */
+export function fcmPayload(
+  message: PushMessage,
+  recipientUserId?: string,
+): { data: Record<string, string>; priority: FcmPriority } {
+  const data: Record<string, string> = {
+    type: message.type,
+    route: message.route,
+    v: "1",
+    ...(recipientUserId ? { uid: recipientUserId } : {}),
+  };
+  if (message.silent) {
+    data.silent = "1";
+    return { data, priority: "normal" };
+  }
+  if (message.title) data.title = message.title;
+  data.body = message.body ? truncateBody(message.body) : "";
+  if (message.threadId) data.threadId = message.threadId;
+  if (message.category) data.category = message.category;
+  // The app's notification tag reads `collapseId` (gradus-android `PushMessage.parse`);
+  // FCM's own `collapse_key` delivery option is set beside it by the sender.
+  if (message.collapseId) data.collapseId = message.collapseId;
+  return { data, priority: "high" };
+}
+
 let warnedNoConfig = false;
 
 /**
- * Send `message` to every iOS device of every user in `userIds`. Duplicates
- * and empty ids are ignored. Dead tokens are deleted. Never throws.
+ * Send `message` to every iOS and Android device of every user in `userIds`
+ * (APNs and FCM, each when configured). Duplicates and empty ids are
+ * ignored. Dead tokens are deleted. Never throws.
  */
 export async function notifyUsers(
   admin: Admin,
@@ -190,11 +238,13 @@ async function notifyUsersUnguarded(
   report: PushReport,
 ): Promise<PushReport> {
   const config = deps.config === undefined ? apnsConfigFromEnv() : deps.config;
-  if (!config) {
+  const fcm = deps.fcmConfig === undefined ? fcmConfigFromEnv() : deps.fcmConfig;
+  const platforms = platformsFor(config, fcm);
+  if (platforms.length === 0) {
     if (!warnedNoConfig) {
       warnedNoConfig = true;
       console.warn(
-        "[push] APNs is not configured (APNS_KEY_P8 / APNS_KEY_ID / APPLE_TEAM_ID); pushes are skipped",
+        "[push] neither APNs (APNS_KEY_P8 / APNS_KEY_ID / APPLE_TEAM_ID) nor FCM (FCM_PROJECT_ID / FCM_CLIENT_EMAIL / FCM_PRIVATE_KEY) is configured; pushes are skipped",
       );
     }
     return { ...report, skipped: "no_config" };
@@ -202,18 +252,18 @@ async function notifyUsersUnguarded(
 
   const tokensRes = await admin
     .from("device_tokens")
-    .select("token, user_id")
+    .select("token, user_id, platform")
     .in("user_id", ids)
-    .eq("platform", "ios");
+    .in("platform", platforms);
   if (tokensRes.error) {
     console.error("[push] device_tokens lookup failed", tokensRes.error);
     return report;
   }
-  const tokens = (tokensRes.data ?? []) as { token: string; user_id: string }[];
+  const tokens = (tokensRes.data ?? []) as DeviceTokenRow[];
   report.tokens = tokens.length;
   if (tokens.length === 0) return { ...report, skipped: "no_tokens" };
 
-  // One payload per recipient: each names its own user in `gradus.uid`.
+  // One payload per recipient: each names its own user in `gradus.uid` / `uid`.
   const built = new Map<string, ReturnType<typeof pushPayload>>();
   const payloadFor = (userId: string) => {
     let entry = built.get(userId);
@@ -224,10 +274,24 @@ async function notifyUsersUnguarded(
     return entry;
   };
   const send = deps.send ?? sendApnsRequest;
+  const sendFcm = deps.sendFcm ?? sendFcmRequest;
   const ttl = message.expiresInSeconds ?? (message.silent ? 0 : DEFAULT_ALERT_EXPIRY_SECONDS);
   const expiration = ttl > 0 ? Math.floor(Date.now() / 1000) + ttl : 0;
   const outcomes = await Promise.all(
     tokens.map(async (row) => {
+      if (row.platform === "android") {
+        const { data, priority } = fcmPayload(message, row.user_id);
+        const outcome = await (fcm
+          ? sendFcm(fcm, {
+              token: row.token,
+              data,
+              priority,
+              ttlSeconds: ttl,
+              ...(message.collapseId ? { collapseKey: message.collapseId } : {}),
+            })
+          : Promise.resolve({ ok: false as const, status: 0, reason: "NoFcmConfig", dead: false }));
+        return { row, outcome };
+      }
       const { payload, pushType, priority } = payloadFor(row.user_id);
       const req: ApnsRequest = {
         token: row.token,
@@ -237,7 +301,12 @@ async function notifyUsersUnguarded(
         expiration,
         ...(message.collapseId ? { collapseId: message.collapseId } : {}),
       };
-      return { row, outcome: await send(config, req) };
+      return {
+        row,
+        outcome: config
+          ? await send(config, req)
+          : { ok: false as const, status: 0, reason: "NoApnsConfig", dead: false },
+      };
     }),
   );
 
@@ -309,46 +378,71 @@ export async function notifyMany(
     });
 
     const config = deps.config === undefined ? apnsConfigFromEnv() : deps.config;
-    if (!config) return { ...report, skipped: "no_config" };
+    const fcm = deps.fcmConfig === undefined ? fcmConfigFromEnv() : deps.fcmConfig;
+    const platforms = platformsFor(config, fcm);
+    if (platforms.length === 0) return { ...report, skipped: "no_config" };
 
-    const tokensByUser = new Map<string, string[]>();
+    const tokensByUser = new Map<string, { token: string; platform: string }[]>();
     for (const ids of chunks(everyone)) {
       const res = await admin
         .from("device_tokens")
-        .select("token, user_id")
+        .select("token, user_id, platform")
         .in("user_id", ids)
-        .eq("platform", "ios");
+        .in("platform", platforms);
       if (res.error) {
         console.error("[push] device_tokens lookup failed", res.error);
         continue;
       }
-      for (const row of (res.data ?? []) as { token: string; user_id: string }[]) {
+      for (const row of (res.data ?? []) as DeviceTokenRow[]) {
+        const entry = { token: row.token, platform: row.platform };
         const list = tokensByUser.get(row.user_id);
-        if (list) list.push(row.token);
-        else tokensByUser.set(row.user_id, [row.token]);
+        if (list) list.push(entry);
+        else tokensByUser.set(row.user_id, [entry]);
         report.tokens += 1;
       }
     }
     if (!report.tokens) return { ...report, skipped: "no_tokens" };
 
     const send = deps.send ?? sendApnsRequest;
+    const sendFcm = deps.sendFcm ?? sendFcmRequest;
     const sends = batches.flatMap(({ userIds, message }) =>
       userIds.flatMap((userId) =>
-        (tokensByUser.get(userId) ?? []).map((token) => ({ userId, token, message })),
+        (tokensByUser.get(userId) ?? []).map(({ token, platform }) => ({
+          userId,
+          token,
+          platform,
+          message,
+        })),
       ),
     );
     const dead: string[] = [];
-    await eachLimited(sends, 20, async ({ userId, token, message }) => {
-      const { payload, pushType, priority } = pushPayload(message, userId);
+    await eachLimited(sends, 20, async ({ userId, token, platform, message }) => {
       const ttl = message.expiresInSeconds ?? (message.silent ? 0 : DEFAULT_ALERT_EXPIRY_SECONDS);
-      const outcome = await send(config, {
-        token,
-        payload,
-        pushType,
-        priority,
-        expiration: ttl > 0 ? Math.floor(Date.now() / 1000) + ttl : 0,
-        ...(message.collapseId ? { collapseId: message.collapseId } : {}),
-      });
+      let outcome;
+      if (platform === "android") {
+        const { data, priority } = fcmPayload(message, userId);
+        outcome = fcm
+          ? await sendFcm(fcm, {
+              token,
+              data,
+              priority,
+              ttlSeconds: ttl,
+              ...(message.collapseId ? { collapseKey: message.collapseId } : {}),
+            })
+          : { ok: false as const, status: 0, reason: "NoFcmConfig", dead: false };
+      } else {
+        const { payload, pushType, priority } = pushPayload(message, userId);
+        outcome = config
+          ? await send(config, {
+              token,
+              payload,
+              pushType,
+              priority,
+              expiration: ttl > 0 ? Math.floor(Date.now() / 1000) + ttl : 0,
+              ...(message.collapseId ? { collapseId: message.collapseId } : {}),
+            })
+          : { ok: false as const, status: 0, reason: "NoApnsConfig", dead: false };
+      }
       if (outcome.ok) {
         report.sent += 1;
         return;

@@ -74,6 +74,12 @@
                     },
                     "messageCheck": {
                       "type": "boolean"
+                    },
+                    "appStorePurchases": {
+                      "type": "boolean"
+                    },
+                    "playPurchases": {
+                      "type": "boolean"
                     }
                   },
                   "required": [
@@ -271,6 +277,9 @@
                         "paused"
                       ]
                     },
+                    "pausedVia": {
+                      "type": "string"
+                    },
                     "athleteVoiceToPlan": {
                       "type": [
                         "boolean",
@@ -346,7 +355,7 @@
       },
       "delete": {
         "operationId": "deleteMyAccount",
-        "summary": "Permanently delete the caller's account (body: confirmPhrase, minorChoices)",
+        "summary": "Permanently delete the caller's account (body: confirmPhrase, minorChoices, stopPlayRenewal)",
         "security": [
           {
             "bearerAuth": []
@@ -385,6 +394,9 @@
                       ]
                     },
                     "default": []
+                  },
+                  "stopPlayRenewal": {
+                    "type": "boolean"
                   }
                 },
                 "required": [
@@ -786,6 +798,171 @@
         }
       }
     },
+    "/api/v1/me/play/purchases": {
+      "post": {
+        "operationId": "recordPlayPurchases",
+        "summary": "Record the caller's Google Play subscription purchases",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "purchases": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "purchaseToken": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 1024
+                        },
+                        "productId": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 200
+                        }
+                      },
+                      "required": [
+                        "purchaseToken",
+                        "productId"
+                      ]
+                    },
+                    "minItems": 1,
+                    "maxItems": 20
+                  }
+                },
+                "required": [
+                  "purchases"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "results": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "purchaseToken": {
+                            "type": "string"
+                          },
+                          "productId": {
+                            "type": "string"
+                          },
+                          "outcome": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "purchaseToken",
+                          "productId",
+                          "outcome"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "results"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/me/play-install": {
+      "post": {
+        "operationId": "registerPlayInstall",
+        "summary": "Bind the signed-in athlete to this device's Google Play install",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "installId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  }
+                },
+                "required": [
+                  "installId"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    },
+                    "bound": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "bound"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/coach/profile": {
       "get": {
         "operationId": "getCoachProfile",
@@ -956,6 +1133,21 @@
                             "saveFirstPlan"
                           ],
                           "description": "Setup steps the coach has completed, as the app reported them (PATCH /api/v1/coach/profile)."
+                        },
+                        "appStoreBilled": {
+                          "type": "boolean"
+                        },
+                        "appStorePastDue": {
+                          "type": "boolean"
+                        },
+                        "webPlanAlsoBilled": {
+                          "type": "boolean"
+                        },
+                        "playBilled": {
+                          "type": "boolean"
+                        },
+                        "playPastDue": {
+                          "type": "boolean"
                         }
                       },
                       "required": [
@@ -2107,6 +2299,9 @@
                             "number",
                             "null"
                           ]
+                        },
+                        "lifetimeFree": {
+                          "type": "boolean"
                         }
                       },
                       "required": [
@@ -2589,6 +2784,50 @@
                     },
                     "name": {
                       "type": "string"
+                    },
+                    "appStoreBilled": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "properties": {
+                        "productId": {
+                          "type": "string"
+                        },
+                        "accessEndsAt": {
+                          "type": "string"
+                        },
+                        "autoRenew": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "productId",
+                        "accessEndsAt",
+                        "autoRenew"
+                      ]
+                    },
+                    "playBilled": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "properties": {
+                        "productId": {
+                          "type": "string"
+                        },
+                        "accessEndsAt": {
+                          "type": "string"
+                        },
+                        "autoRenew": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "productId",
+                        "accessEndsAt",
+                        "autoRenew"
+                      ]
                     }
                   },
                   "required": [
@@ -2755,6 +2994,50 @@
                                 "kind"
                               ]
                             }
+                          ]
+                        },
+                        "appStoreBilled": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "productId": {
+                              "type": "string"
+                            },
+                            "accessEndsAt": {
+                              "type": "string"
+                            },
+                            "autoRenew": {
+                              "type": "boolean"
+                            }
+                          },
+                          "required": [
+                            "productId",
+                            "accessEndsAt",
+                            "autoRenew"
+                          ]
+                        },
+                        "playBilled": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "productId": {
+                              "type": "string"
+                            },
+                            "accessEndsAt": {
+                              "type": "string"
+                            },
+                            "autoRenew": {
+                              "type": "boolean"
+                            }
+                          },
+                          "required": [
+                            "productId",
+                            "accessEndsAt",
+                            "autoRenew"
                           ]
                         }
                       },
@@ -4755,6 +5038,47 @@
                   },
                   "required": [
                     "ok"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/adult-athlete/invite-code": {
+      "get": {
+        "operationId": "getAdultAthleteInviteCode",
+        "summary": "The self-managed athlete's shareable invite code",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "code": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "code"
                   ]
                 }
               }
@@ -7851,6 +8175,91 @@
         }
       }
     },
+    "/api/v1/coach/athletes/{id}/starting-levels": {
+      "put": {
+        "operationId": "setCoachStartingLevels",
+        "summary": "Set a linked athlete's starting levels in a sport that has no goals yet (409 when goals exist)",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "sport": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 40
+                  },
+                  "currentLevelKey": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64
+                  },
+                  "seasonGoalKey": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64
+                  }
+                },
+                "required": [
+                  "sport",
+                  "currentLevelKey",
+                  "seasonGoalKey"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    }
+                  },
+                  "required": [
+                    "ok"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/coach/wrap-ups/pending": {
       "get": {
         "operationId": "getPendingWrapUps",
@@ -7890,7 +8299,7 @@
                 "null"
               ],
               "minimum": 0,
-              "maximum": 1439
+              "maximum": 1440
             },
             "required": false,
             "name": "currentMinute",
@@ -8716,6 +9125,9 @@
                     ],
                     "minimum": 1,
                     "maximum": 100
+                  },
+                  "listed": {
+                    "type": "boolean"
                   }
                 }
               }
@@ -9080,6 +9492,9 @@
                         "null"
                       ]
                     },
+                    "listed": {
+                      "type": "boolean"
+                    },
                     "sharedCount": {
                       "type": "integer"
                     },
@@ -9382,6 +9797,9 @@
                     ],
                     "minimum": 1,
                     "maximum": 100
+                  },
+                  "listed": {
+                    "type": "boolean"
                   }
                 },
                 "required": [
@@ -9552,6 +9970,9 @@
                     ],
                     "minimum": 1,
                     "maximum": 100
+                  },
+                  "listed": {
+                    "type": "boolean"
                   }
                 }
               }
@@ -19125,6 +19546,9 @@
                               "paused"
                             ]
                           },
+                          "pausedVia": {
+                            "type": "string"
+                          },
                           "inviteCode": {
                             "type": [
                               "string",
@@ -20413,8 +20837,122 @@
                     "hasBillingAccount": {
                       "type": "boolean"
                     },
+                    "appStoreBilled": {
+                      "type": "boolean"
+                    },
+                    "playBilled": {
+                      "type": "boolean"
+                    },
                     "manageUrl": {
                       "type": "string"
+                    },
+                    "appStore": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "properties": {
+                        "productId": {
+                          "type": "string"
+                        },
+                        "status": {
+                          "type": "string"
+                        },
+                        "accessEndsAt": {
+                          "type": "string"
+                        },
+                        "autoRenew": {
+                          "type": "boolean"
+                        },
+                        "nextProductId": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "sandbox": {
+                          "type": "boolean"
+                        },
+                        "inForce": {
+                          "type": "boolean"
+                        },
+                        "webPlanParked": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "productId",
+                        "status",
+                        "accessEndsAt",
+                        "autoRenew",
+                        "nextProductId",
+                        "sandbox",
+                        "inForce",
+                        "webPlanParked"
+                      ]
+                    },
+                    "googlePlay": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "properties": {
+                        "productId": {
+                          "type": "string"
+                        },
+                        "basePlanId": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "status": {
+                          "type": "string"
+                        },
+                        "accessEndsAt": {
+                          "type": "string"
+                        },
+                        "autoRenew": {
+                          "type": "boolean"
+                        },
+                        "nextProductId": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "test": {
+                          "type": "boolean"
+                        },
+                        "inForce": {
+                          "type": "boolean"
+                        },
+                        "webPlanParked": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "productId",
+                        "basePlanId",
+                        "status",
+                        "accessEndsAt",
+                        "autoRenew",
+                        "nextProductId",
+                        "test",
+                        "inForce",
+                        "webPlanParked"
+                      ]
+                    },
+                    "billedBy": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "enum": [
+                        "web",
+                        "apple",
+                        "google_play"
+                      ]
                     }
                   },
                   "required": [
@@ -20836,6 +21374,50 @@
                           "guardianEmail"
                         ]
                       }
+                    },
+                    "appStoreSubscription": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "properties": {
+                        "productId": {
+                          "type": "string"
+                        },
+                        "accessEndsAt": {
+                          "type": "string"
+                        },
+                        "autoRenew": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "productId",
+                        "accessEndsAt",
+                        "autoRenew"
+                      ]
+                    },
+                    "playSubscription": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "properties": {
+                        "productId": {
+                          "type": "string"
+                        },
+                        "accessEndsAt": {
+                          "type": "string"
+                        },
+                        "autoRenew": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "productId",
+                        "accessEndsAt",
+                        "autoRenew"
+                      ]
                     }
                   },
                   "required": [
@@ -21252,6 +21834,114 @@
                     },
                     "manageUrl": {
                       "type": "string"
+                    },
+                    "appStore": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "properties": {
+                        "productId": {
+                          "type": "string"
+                        },
+                        "status": {
+                          "type": "string"
+                        },
+                        "accessEndsAt": {
+                          "type": "string"
+                        },
+                        "autoRenew": {
+                          "type": "boolean"
+                        },
+                        "nextProductId": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "sandbox": {
+                          "type": "boolean"
+                        },
+                        "inForce": {
+                          "type": "boolean"
+                        },
+                        "webPlanParked": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "productId",
+                        "status",
+                        "accessEndsAt",
+                        "autoRenew",
+                        "nextProductId",
+                        "sandbox",
+                        "inForce",
+                        "webPlanParked"
+                      ]
+                    },
+                    "googlePlay": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "properties": {
+                        "productId": {
+                          "type": "string"
+                        },
+                        "basePlanId": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "status": {
+                          "type": "string"
+                        },
+                        "accessEndsAt": {
+                          "type": "string"
+                        },
+                        "autoRenew": {
+                          "type": "boolean"
+                        },
+                        "nextProductId": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "test": {
+                          "type": "boolean"
+                        },
+                        "inForce": {
+                          "type": "boolean"
+                        },
+                        "webPlanParked": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "productId",
+                        "basePlanId",
+                        "status",
+                        "accessEndsAt",
+                        "autoRenew",
+                        "nextProductId",
+                        "test",
+                        "inForce",
+                        "webPlanParked"
+                      ]
+                    },
+                    "billedBy": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "enum": [
+                        "web",
+                        "apple",
+                        "google_play"
+                      ]
                     }
                   },
                   "required": [
@@ -26925,7 +27615,7 @@
                           ]
                         },
                         "rateCents": {
-                          "type": "number"
+                          "type": "integer"
                         }
                       },
                       "required": [
@@ -26954,7 +27644,7 @@
                             "type": "string"
                           },
                           "totalCents": {
-                            "type": "number"
+                            "type": "integer"
                           },
                           "status": {
                             "type": "string",
@@ -26967,7 +27657,7 @@
                             "type": "string"
                           },
                           "lineCount": {
-                            "type": "number"
+                            "type": "integer"
                           },
                           "currency": {
                             "type": "string"
@@ -27071,7 +27761,7 @@
                             "type": "string"
                           },
                           "totalCents": {
-                            "type": "number"
+                            "type": "integer"
                           },
                           "status": {
                             "type": "string",
@@ -27084,7 +27774,7 @@
                             "type": "string"
                           },
                           "lineCount": {
-                            "type": "number"
+                            "type": "integer"
                           },
                           "currency": {
                             "type": "string"
@@ -27237,10 +27927,10 @@
                       "type": "string"
                     },
                     "totalCents": {
-                      "type": "number"
+                      "type": "integer"
                     },
                     "lineCount": {
-                      "type": "number"
+                      "type": "integer"
                     },
                     "currency": {
                       "type": "string"
@@ -27337,7 +28027,7 @@
                           ]
                         },
                         "rateCents": {
-                          "type": "number"
+                          "type": "integer"
                         }
                       },
                       "required": [
@@ -27369,13 +28059,13 @@
                             "type": "string"
                           },
                           "startMinute": {
-                            "type": "number"
+                            "type": "integer"
                           },
                           "endMinute": {
-                            "type": "number"
+                            "type": "integer"
                           },
                           "amountCents": {
-                            "type": "number"
+                            "type": "integer"
                           },
                           "state": {
                             "type": "string",
@@ -27477,7 +28167,7 @@
                       "type": "string"
                     },
                     "totalCents": {
-                      "type": "number"
+                      "type": "integer"
                     },
                     "status": {
                       "type": "string",
@@ -27490,7 +28180,7 @@
                       "type": "string"
                     },
                     "lineCount": {
-                      "type": "number"
+                      "type": "integer"
                     },
                     "currency": {
                       "type": "string"
@@ -27504,7 +28194,7 @@
                             "type": "string"
                           },
                           "amountCents": {
-                            "type": "number"
+                            "type": "integer"
                           },
                           "group": {
                             "type": "boolean"
@@ -27921,7 +28611,7 @@
                   "type": "object",
                   "properties": {
                     "linked": {
-                      "type": "number"
+                      "type": "integer"
                     }
                   },
                   "required": [
@@ -28307,7 +28997,7 @@
                       "type": "string"
                     },
                     "moveCount": {
-                      "type": "number"
+                      "type": "integer"
                     }
                   },
                   "required": [
@@ -30458,6 +31148,96 @@
                   "required": [
                     "ok",
                     "bound"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/me/app-store/transactions": {
+      "post": {
+        "operationId": "recordAppStoreTransactions",
+        "summary": "Record the caller's App Store subscription transactions",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "signedTransactions": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 16384
+                    },
+                    "minItems": 1,
+                    "maxItems": 20
+                  }
+                },
+                "required": [
+                  "signedTransactions"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "results": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "transactionId": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "productId": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "outcome": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "transactionId",
+                          "productId",
+                          "outcome"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "results"
                   ]
                 }
               }

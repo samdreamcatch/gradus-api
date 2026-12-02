@@ -173,6 +173,20 @@ export function athleteCanConnectCoach(row: {
   return Boolean(row.guardian_email) || Boolean(row.parent_id);
 }
 
+/**
+ * A minor with no guardian on file at all: no guardian email and no linked
+ * parent account. Only then does "add a parent or guardian email first" help;
+ * a provisional or paused minor has a guardian and is told to ask them.
+ */
+export function athleteNeedsGuardianEmail(row: {
+  birthdate: string | null;
+  guardian_email: string | null;
+  parent_id: string | null;
+}): boolean {
+  const minor = row.birthdate ? ageInYears(row.birthdate) < 18 : false;
+  return minor && !row.guardian_email && !row.parent_id;
+}
+
 function assertCanConnectCoach(row: {
   birthdate: string | null;
   guardian_email: string | null;
@@ -452,8 +466,12 @@ export async function listAdultAthleteCoaches(ctx: AdultContext): Promise<AdultC
     return { hasAthlete: false, canConnectCoach: false, needsGuardianEmail: false, coaches: [] };
   }
   // Minors can connect coaches too, but only with a guardian reachable —
-  // either an email on file or a linked parent account.
-  const needsGuardianEmail = !athleteCanConnectCoach(me.data);
+  // either an email on file or a linked parent account. `needsGuardianEmail`
+  // is true only when the athlete truly lacks one: a provisional or paused
+  // account already has a guardian and cannot connect for another reason, so
+  // the app asks the parent instead (Android K8, §7.7.15).
+  const canConnectCoach = athleteCanConnectCoach(me.data);
+  const needsGuardianEmail = athleteNeedsGuardianEmail(me.data);
   const athleteId = me.data.id;
 
   // RLS lets the athlete read their own coach_athletes rows, but not
@@ -467,12 +485,7 @@ export async function listAdultAthleteCoaches(ctx: AdultContext): Promise<AdultC
   if (links.error) dbError(links.error);
   const coachIds = Array.from(new Set((links.data ?? []).map((l) => l.coach_id)));
   if (coachIds.length === 0) {
-    return {
-      hasAthlete: true,
-      canConnectCoach: !needsGuardianEmail,
-      needsGuardianEmail,
-      coaches: [],
-    };
+    return { hasAthlete: true, canConnectCoach, needsGuardianEmail, coaches: [] };
   }
 
   const scoped = await supabase
@@ -499,7 +512,7 @@ export async function listAdultAthleteCoaches(ctx: AdultContext): Promise<AdultC
     sports: sportsByCoach.get(cp.id) ?? [],
   }));
 
-  return { hasAthlete: true, canConnectCoach: !needsGuardianEmail, needsGuardianEmail, coaches };
+  return { hasAthlete: true, canConnectCoach, needsGuardianEmail, coaches };
 }
 
 /** `unlinkAdultAthleteFromCoach`: drop a coach and their coach-scoped data. */

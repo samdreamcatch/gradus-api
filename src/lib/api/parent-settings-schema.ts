@@ -5,6 +5,7 @@
  * the real shapes.
  */
 import { z } from "zod";
+import { pausedViaSchema } from "./play-install-schema";
 import type { ParentSettingsDTO } from "@/lib/parent-settings.server";
 import { scheduleSlotSchema } from "./athlete-schema";
 import {
@@ -47,6 +48,8 @@ export const parentSettingsAthleteSchema = z.object({
   username: z.string().nullable(),
   hasAccount: z.boolean(),
   accountState: athleteAccountStateSchema,
+  /** While paused (Android PRD §6.13 B4): app_store, google_play or support. Optional, plain string. */
+  pausedVia: pausedViaSchema.optional(),
   inviteCode: z.string().nullable(),
   coaches: z.array(parentSettingsCoachSchema),
   sports: z.array(parentSettingsSportSchema),

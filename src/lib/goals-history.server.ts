@@ -165,36 +165,58 @@ export async function applyCoachStartingLevels(
     seasonGoalKey: string;
   },
 ): Promise<boolean> {
-  const previous = await currentGoalValues(admin, args.athleteId, args.sport);
-  if (previous) return false;
   const next: GoalValues = {
     currentLevelKey: args.currentLevelKey,
     seasonGoalKey: args.seasonGoalKey,
     longTermGoal: "",
   };
-  // History first: if its CHECK refuses `coach` (migration 20261027170000 not
-  // yet applied), nothing has been written and the levels are simply dropped,
-  // never left in athlete_goals without attribution.
-  await recordGoalsChange(admin, {
-    athleteId: args.athleteId,
-    sport: args.sport,
-    role: "coach",
-    userId: args.coachUserId,
-    next,
-    previous: null,
-  });
-  const up = await admin.from("athlete_goals").upsert(
-    {
+  // A plain insert, never an upsert: (athlete_id, sport) is unique, so goals the
+  // family saved first (even a moment ago, between any read and this write)
+  // refuse it with 23505 and stay untouched.
+  const ins = await admin
+    .from("athlete_goals")
+    .insert({
       athlete_id: args.athleteId,
       coach_id: args.coachId,
       sport: args.sport,
       current_level_key: next.currentLevelKey,
       season_goal_key: next.seasonGoalKey,
       long_term_goal: next.longTermGoal,
-    },
-    { onConflict: "athlete_id,sport" },
-  );
-  if (up.error) dbError(up.error);
+    })
+    .select("id")
+    .maybeSingle();
+  if (ins.error?.code === "23505") return false;
+  if (ins.error) dbError(ins.error);
+  // History after the goal, so its `created_at` falls inside the goal's era:
+  // the authorship readers ignore history older than the goal row on file, and
+  // a coach row written first was always dropped ("Set by you" and "Suggested
+  // by Coach" never showed). If the history CHECK refuses `coach` (migration
+  // 20261027170000 not yet applied), the goal is taken back out, so nothing is
+  // left in athlete_goals without attribution.
+  try {
+    await recordGoalsChange(admin, {
+      athleteId: args.athleteId,
+      sport: args.sport,
+      role: "coach",
+      userId: args.coachUserId,
+      next,
+      previous: null,
+    });
+  } catch (err) {
+    const goalId = (ins.data as { id?: string } | null)?.id;
+    // Only while it still holds the coach's values: a family save that landed on
+    // this row in between is theirs and stays.
+    if (goalId) {
+      await admin
+        .from("athlete_goals")
+        .delete()
+        .eq("id", goalId)
+        .eq("current_level_key", next.currentLevelKey)
+        .eq("season_goal_key", next.seasonGoalKey)
+        .eq("long_term_goal", next.longTermGoal);
+    }
+    throw err;
+  }
   return true;
 }
 
@@ -231,7 +253,7 @@ export async function prefilledGoalsForAthletes(
 
   const history = await admin
     .from("athlete_goals_history")
-    .select("athlete_id, sport, changed_by_role, created_at")
+    .select("athlete_id, sport, changed_by_role, changed_by_user_id, created_at")
     .in("athlete_id", athleteIds)
     .order("created_at", { ascending: false });
   if (history.error) dbError(history.error);
@@ -239,35 +261,66 @@ export async function prefilledGoalsForAthletes(
   // before the goal now on file was created belong to a deleted earlier goal
   // (same floor as `authorshipFromRows`).
   const since = new Map(rows.map((g) => [`${g.athlete_id}::${g.sport}`, g.created_at as string]));
-  const latestRole = new Map<string, string>();
+  const latest = new Map<string, { role: string; userId: string | null }>();
   for (const h of history.data ?? []) {
     const k = `${h.athlete_id}::${h.sport}`;
     const floor = since.get(k);
     if (floor && (h.created_at as string) < floor) continue;
-    if (!latestRole.has(k)) latestRole.set(k, h.changed_by_role as string);
+    if (!latest.has(k)) {
+      latest.set(k, {
+        role: h.changed_by_role as string,
+        userId: (h.changed_by_user_id as string | null) ?? null,
+      });
+    }
   }
+  const latestRole = (g: { athlete_id: unknown; sport: unknown }) =>
+    latest.get(`${g.athlete_id}::${g.sport}`)?.role;
 
-  const coachIds = Array.from(
+  // The suggesting coach is the history row's author: the goal row carries the
+  // athlete's primary coach, who may not be the coach who set the levels (a
+  // co-coach after linking, decision #60 amended 2026-11-28). A row with no
+  // author left (deleted account) falls back to the goal's coach.
+  const coachRows = rows.filter((g) => latestRole(g) === "coach");
+  const authorIds = Array.from(
     new Set(
-      rows
-        .filter((g) => latestRole.get(`${g.athlete_id}::${g.sport}`) === "coach" && g.coach_id)
+      coachRows
+        .map((g) => latest.get(`${g.athlete_id}::${g.sport}`)?.userId)
+        .filter((id): id is string => !!id),
+    ),
+  );
+  const fallbackIds = Array.from(
+    new Set(
+      coachRows
+        .filter((g) => !latest.get(`${g.athlete_id}::${g.sport}`)?.userId && g.coach_id)
         .map((g) => g.coach_id as string),
     ),
   );
-  const names = new Map<string, string>();
-  if (coachIds.length > 0) {
+  const namesByUser = new Map<string, string>();
+  const namesByCoach = new Map<string, string>();
+  if (authorIds.length > 0) {
+    const profiles = await admin
+      .from("coach_profiles")
+      .select("user_id, first_name, last_name")
+      .in("user_id", authorIds);
+    if (profiles.error) dbError(profiles.error);
+    for (const cp of profiles.data ?? []) {
+      namesByUser.set(cp.user_id as string, `${cp.first_name} ${cp.last_name}`.trim());
+    }
+  }
+  if (fallbackIds.length > 0) {
     const profiles = await admin
       .from("coach_profiles")
       .select("id, first_name, last_name")
-      .in("id", coachIds);
+      .in("id", fallbackIds);
     if (profiles.error) dbError(profiles.error);
     for (const cp of profiles.data ?? []) {
-      names.set(cp.id as string, `${cp.first_name} ${cp.last_name}`.trim());
+      namesByCoach.set(cp.id as string, `${cp.first_name} ${cp.last_name}`.trim());
     }
   }
 
   for (const g of rows) {
-    const byCoach = latestRole.get(`${g.athlete_id}::${g.sport}`) === "coach";
+    const byCoach = latestRole(g) === "coach";
+    const author = latest.get(`${g.athlete_id}::${g.sport}`)?.userId ?? null;
     const arr = out.get(g.athlete_id as string) ?? [];
     arr.push({
       sport: g.sport as string,
@@ -275,8 +328,13 @@ export async function prefilledGoalsForAthletes(
       seasonGoalKey: g.season_goal_key as string,
       longTermGoal: (g.long_term_goal as string | null) ?? "",
       suggestedByCoach: byCoach,
-      suggestedByCoachName:
-        byCoach && g.coach_id ? (names.get(g.coach_id as string) ?? null) : null,
+      suggestedByCoachName: !byCoach
+        ? null
+        : author
+          ? (namesByUser.get(author) ?? null)
+          : g.coach_id
+            ? (namesByCoach.get(g.coach_id as string) ?? null)
+            : null,
     });
     out.set(g.athlete_id as string, arr);
   }

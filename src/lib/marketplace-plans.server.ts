@@ -330,10 +330,18 @@ export async function getMarketplacePlans(
       "id, title, kind, price, product_type, sport, selected_level, selected_level_to, description, weeks, sessions_per_week, lesson_count, rating_avg, rating_count, media, media_video, share_token, created_at, updated_at, coach:coach_profiles!inner(id, first_name, last_name, checklist, photo_url, subscription_tier, organization_id, stripe_connect_account_id, stripe_connect_charges_enabled, stripe_connect_payouts_enabled)",
     )
     .eq("status", "active")
+    .is("athlete_id", null)
     .eq("coach.subscription_tier", "coach_pro")
     .is("coach.organization_id", null)
     .order("updated_at", { ascending: false })
     .order("id", { ascending: false });
+  // "Publish in marketplace" on, and nobody's own plan (the `athlete_id` filter above): a
+  // plan given to an athlete stays theirs (migration 20261202120000_plans_listed). The
+  // generated types don't know `listed` yet.
+  query = (query as unknown as { eq: (col: string, val: unknown) => typeof query }).eq(
+    "listed",
+    true,
+  );
   if (opts.coachId) query = query.eq("coach_id", opts.coachId);
   // A seller an admin suspended isn't listed (src/lib/seller-suspension.server.ts).
   if (suspended.size) query = query.not("coach_id", "in", `(${Array.from(suspended).join(",")})`);
@@ -343,10 +351,6 @@ export async function getMarketplacePlans(
   if (input.maxPrice !== undefined) query = query.lte("price", input.maxPrice);
 
   const groups: string[] = [];
-  if (scope.athleteIds.length) {
-    // Templates have no athlete; NOT IN alone would drop them with the NULLs.
-    groups.push(`athlete_id.is.null,athlete_id.not.in.(${scope.athleteIds.join(",")})`);
-  }
   if (terms.length) {
     const byTitle = `and(${terms.map((t) => `title.ilike.%${t}%`).join(",")})`;
     groups.push(

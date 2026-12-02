@@ -6,6 +6,8 @@ import {
   isCoachProAvailable,
   FOUNDING_COACH_CUTOFF,
 } from "@/lib/paywall-flag";
+import { appStorePurchasesEnabled } from "@/lib/app-store-products";
+import { playPurchasesEnabled } from "@/lib/play-products";
 import { CURRENT_TERMS_VERSION } from "@/lib/terms";
 
 const outputSchema = z.object({
@@ -17,6 +19,12 @@ const outputSchema = z.object({
   // against this contract still reads a server from before the check: there the app holds
   // flagged messages itself.
   messageCheck: z.boolean().optional(),
+  // The iOS app may offer its plans through Apple (PRD #70). Optional for the same reason;
+  // missing means no. It hides offers only, never a plan someone already has.
+  appStorePurchases: z.boolean().optional(),
+  // The Android app may offer its plans through Google Play (Android PRD §6.8 B 1).
+  // Optional for the same reason; missing means no. Hides offers only.
+  playPurchases: z.boolean().optional(),
 });
 
 export const Route = createFileRoute("/api/v1/meta/config")({
@@ -33,6 +41,8 @@ export const Route = createFileRoute("/api/v1/meta/config")({
         foundingCoachCutoff: FOUNDING_COACH_CUTOFF.toISOString(),
         termsVersion: CURRENT_TERMS_VERSION,
         messageCheck: true,
+        appStorePurchases: appStorePurchasesEnabled(),
+        playPurchases: playPurchasesEnabled(),
       }),
     }),
   },

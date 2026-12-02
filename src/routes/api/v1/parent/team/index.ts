@@ -3,6 +3,9 @@ import { createFileRoute } from "@tanstack/react-router";
 import { defineApiRoute } from "@/lib/api/define-route";
 import { requireContext } from "@/lib/api/auth";
 import { parentTeamPlanResponseSchema } from "@/lib/api/family-goals-schema";
+import { appStorePlan } from "@/lib/app-store-subscriptions.server";
+import { billedByFrom } from "@/lib/billed-by";
+import { playPlan } from "@/lib/play-subscriptions.server";
 import { getTeamPlanStatus } from "@/lib/team.server";
 
 /**
@@ -23,9 +26,29 @@ export const Route = createFileRoute("/api/v1/parent/team/")({
       summary: "The parent's Team plan status",
       output: parentTeamPlanResponseSchema,
       handler: async ({ ctx }) => {
-        const { userId, supabase } = requireContext(ctx);
-        const status = await getTeamPlanStatus({ userId, supabase });
-        return { ...status, manageUrl: MANAGE_URL };
+        const { userId, supabase, admin } = requireContext(ctx);
+        const appStoreRead = appStorePlan(admin, userId, "team");
+        const playRead = playPlan(admin, userId, "team");
+        const [status, appStore, googlePlay] = await Promise.all([
+          getTeamPlanStatus({ userId, supabase, appStore: appStoreRead, googlePlay: playRead }),
+          appStoreRead,
+          playRead,
+        ]);
+        return {
+          ...status,
+          manageUrl: MANAGE_URL,
+          appStore,
+          googlePlay,
+          billedBy: billedByFrom({
+            appStore,
+            googlePlay,
+            webLive:
+              status.hasBillingAccount &&
+              status.active &&
+              !status.appStoreBilled &&
+              !status.playBilled,
+          }),
+        };
       },
     }),
   },

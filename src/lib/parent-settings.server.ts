@@ -19,6 +19,7 @@ import { isMinorBirthdate } from "./athlete-age";
 import { ApiError } from "./api/errors";
 import { inBackground } from "./background";
 import { dbError } from "./db-error";
+import { pausedViaFor } from "./app-store-notifications.server";
 import {
   assertParentVerified,
   getParentVerificationById,
@@ -37,6 +38,7 @@ import { groupedSlotTimes, groupFlag, replaceFamilySlots } from "./lesson-group-
 import { currentGoalValues, recordGoalsChange } from "./goals-history.server";
 import { ensureStarterPrograms } from "./starter-programs.server";
 import { guardianAthleteAccess, resolveAthleteAccess } from "./team.server";
+import { isReservedPromoCode } from "./paywall-flag";
 
 type Admin = typeof supabaseAdmin;
 
@@ -105,6 +107,8 @@ export type ParentSettingsAthleteDTO = {
   hasAccount: boolean;
   /** PRD §6.13 A4: `active`, `provisional` (waiting on a verified guardian) or `paused` (consent withdrawn). */
   accountState: AthleteAccountState;
+  /** While paused (Android PRD §6.13 B4): `app_store`, `google_play` or `support`; absent otherwise. */
+  pausedVia?: string;
   inviteCode: string | null;
   coaches: ParentSettingsCoachDTO[];
   sports: ParentSettingsSportDTO[];
@@ -401,7 +405,7 @@ export async function getParentSettings(ctx: ParentSettingsContext): Promise<Par
           parent_id: parent.id,
           athlete_id: a.id,
           code,
-          promo_code: parent.promo_code,
+          promo_code: isReservedPromoCode(parent.promo_code) ? null : parent.promo_code,
         })
         .select("code")
         .maybeSingle();
@@ -414,6 +418,12 @@ export async function getParentSettings(ctx: ParentSettingsContext): Promise<Par
 
   const stateOf = (a: { account_state?: string | null }): AthleteAccountState =>
     (a.account_state as AthleteAccountState | null | undefined) ?? "active";
+  const pausedIds = athletes.filter((a) => stateOf(a) === "paused").map((a) => a.id);
+  const pausedVia = pausedIds.length
+    ? await pausedViaFor(admin, pausedIds)
+    : new Map<string, string>();
+  const viaOf = (a: { id: string; account_state?: string | null }) =>
+    stateOf(a) === "paused" ? { pausedVia: pausedVia.get(a.id) ?? "support" } : {};
 
   return {
     profile: {
@@ -431,6 +441,7 @@ export async function getParentSettings(ctx: ParentSettingsContext): Promise<Par
           username: null,
           hasAccount: false,
           accountState: stateOf(a),
+          ...viaOf(a),
           inviteCode: null,
           coaches: [],
           sports: [],
@@ -514,6 +525,7 @@ export async function getParentSettings(ctx: ParentSettingsContext): Promise<Par
         username: (a as { username: string | null }).username ?? null,
         hasAccount: !!(a as { user_id: string | null }).user_id,
         accountState: stateOf(a),
+        ...viaOf(a),
         inviteCode: codeMap.get(a.id) ?? null,
         coaches,
         sports,
@@ -778,7 +790,96 @@ export async function setParentAthleteCoachSports(
       .in("sport", toRemove);
   }
 
+  // The goals of every changed sport follow the primary coach (Android K8):
+  // a goal left stamped with a coach who no longer covers the sport would be
+  // deleted with that coach's unlink, although another coach is primary now.
+  await restampGoalsForSports(admin, athleteId, [...toAdd, ...toRemove], {
+    coachId,
+    added: toAdd,
+    removed: toRemove,
+  });
+
   return { ok: true };
+}
+
+/**
+ * Re-resolve the primary coach of each sport and stamp the athlete's goals
+ * for it with that coach (or no coach): the next coach still covering the
+ * sport becomes primary when the old one dropped it; a coach who newly covers
+ * a sport with no primary becomes its primary.
+ */
+export async function restampGoalsForSports(
+  admin: Admin,
+  athleteId: string,
+  sports: string[],
+  change: { coachId: string; added: string[]; removed: string[] },
+): Promise<void> {
+  const changed = Array.from(new Set(sports));
+  if (changed.length === 0) return;
+  const added = new Set(change.added);
+  const removed = new Set(change.removed);
+  const [primaries, scopes] = await Promise.all([
+    admin
+      .from("athlete_primary_coaches")
+      .select("sport, coach_id")
+      .eq("athlete_id", athleteId)
+      .in("sport", changed),
+    admin
+      .from("coach_athlete_sports")
+      .select("sport, coach_id, created_at")
+      .eq("athlete_id", athleteId)
+      .in("sport", changed)
+      .order("created_at", { ascending: true }),
+  ]);
+  if (primaries.error) dbError(primaries.error);
+  if (scopes.error) dbError(scopes.error);
+  const primaryBySport = new Map(
+    ((primaries.data ?? []) as { sport: string; coach_id: string }[]).map((p) => [
+      p.sport,
+      p.coach_id,
+    ]),
+  );
+  for (const sport of changed) {
+    let coachId = primaryBySport.get(sport) ?? null;
+    if (coachId === change.coachId && removed.has(sport)) coachId = null;
+    if (!coachId) {
+      // The longest-standing coach still covering the sport takes over; the
+      // coach who just dropped it never does, and one who just took it on may.
+      const covering = ((scopes.data ?? []) as { sport: string; coach_id: string }[]).filter(
+        (r) =>
+          r.sport === sport &&
+          !!r.coach_id &&
+          !(r.coach_id === change.coachId && removed.has(sport)),
+      );
+      if (added.has(sport) && !covering.some((r) => r.coach_id === change.coachId)) {
+        covering.push({ sport, coach_id: change.coachId });
+      }
+      const next = covering[0];
+      if (next) {
+        const up = await admin
+          .from("athlete_primary_coaches")
+          .upsert(
+            { athlete_id: athleteId, sport, coach_id: next.coach_id },
+            { onConflict: "athlete_id,sport", ignoreDuplicates: true },
+          );
+        if (up.error) dbError(up.error);
+        const resolved = await admin
+          .from("athlete_primary_coaches")
+          .select("coach_id")
+          .eq("athlete_id", athleteId)
+          .eq("sport", sport)
+          .maybeSingle();
+        if (resolved.error) dbError(resolved.error);
+        coachId = (resolved.data as { coach_id: string } | null)?.coach_id ?? next.coach_id;
+      }
+    }
+    const stamped = await admin
+      .from("athlete_goals")
+      .update({ coach_id: coachId })
+      .eq("athlete_id", athleteId)
+      .eq("sport", sport);
+    if (stamped.error) dbError(stamped.error);
+  }
 }
 
 /** `unlinkAthleteFromCoach`: drop a coach and their coach-scoped data so a relink starts fresh. */
@@ -902,7 +1003,7 @@ export async function addParentAthlete(
         parent_id: parent.id,
         athlete_id: ins.data.id,
         code,
-        promo_code: parent.promo_code,
+        promo_code: isReservedPromoCode(parent.promo_code) ? null : parent.promo_code,
       });
       if (!c.error) break;
     }

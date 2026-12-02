@@ -76,9 +76,10 @@ function CoachLayout() {
 }
 
 /**
- * Nudge for legacy card-free trials: the coach is trialing on Stripe but has
- * no payment method on file, so the first charge after the trial would fail.
- * Access is never revoked — this is a prompt only.
+ * Nudge for card-free trials (free-months codes and the founding trial start
+ * with no card): with no payment method on file when the trial ends, Stripe
+ * cancels the subscription. Founding coaches go back to the Founding plan;
+ * everyone else lands on the paywall.
  */
 function TrialCardBanner() {
   const { data, isLoading, error } = useQuery(coachProfileQueryOptions);
@@ -141,6 +142,30 @@ function PaymentIssueBanner() {
   // Server-verified against Stripe; additionally scoped to this build's
   // Stripe environment so test-mode data can't warn on the live app.
   if (!data.profile.billingPastDue) return null;
+  // Google Play's failed payment is fixed in Google Play, never the Stripe portal (Android PRD §6.8 B 7).
+  if (data.profile.playPastDue) {
+    return (
+      <div className="w-full border-b border-destructive/40 bg-destructive/10 px-4 py-2 text-sm text-destructive">
+        <div className="mx-auto flex max-w-3xl items-center gap-2">
+          <AlertTriangle className="size-4 shrink-0" />
+          Payment failed. Fix your payment method in Google Play (the Play Store app, your profile
+          picture, then Payments &amp; subscriptions).
+        </div>
+      </div>
+    );
+  }
+  // Apple's failed payment is fixed in the Apple Account, never the Stripe portal (PRD #70).
+  if (data.profile.appStorePastDue) {
+    return (
+      <div className="w-full border-b border-destructive/40 bg-destructive/10 px-4 py-2 text-sm text-destructive">
+        <div className="mx-auto flex max-w-3xl items-center gap-2">
+          <AlertTriangle className="size-4 shrink-0" />
+          Apple couldn&rsquo;t renew your plan. Update your payment method in your Apple Account
+          (Settings on your iPhone, your name, then Payment).
+        </div>
+      </div>
+    );
+  }
   if (data.profile.subscriptionEnvironment !== currentStripeEnv()) return null;
 
   const openPortal = async () => {

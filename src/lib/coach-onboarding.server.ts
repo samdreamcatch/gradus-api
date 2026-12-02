@@ -13,7 +13,7 @@ import type { supabaseAdmin } from "@/integrations/supabase/client.server";
 import type { ApiContext } from "./api/auth";
 import { ApiError } from "./api/errors";
 import { dbError } from "./db-error";
-import { isFoundingCoachWindowOpen } from "./paywall-flag";
+import { isFoundingCoachWindowOpen, isReservedPromoCode } from "./paywall-flag";
 import {
   athleteLimitForTier,
   type CoachEffectiveTier,
@@ -22,6 +22,8 @@ import {
 } from "./coach-profile-types";
 import { getSport } from "./coach-sports";
 import { getCoachSetupChecklist } from "./coach-setup-checklist.server";
+import { appStorePlan } from "./app-store-subscriptions.server";
+import { playPlan } from "./play-subscriptions.server";
 import { effectiveCoachEntitlement } from "./club-access";
 
 type Client = SupabaseClient<Database>;
@@ -73,7 +75,11 @@ export async function ensureCoachProfile(ctx: CoachContext) {
     // subscription id — they're mid-checkout or in an incomplete state
     // and the sync path owns their entitlement.
     const hasStripeSub = Boolean(existing.data.stripe_subscription_id);
+    // The App Review coach must reach the paywall (PRD #70; the demo tool's "no plan" option).
+    const reviewWithoutPlan =
+      (ctx.userMetadata as { iap_review?: unknown } | null)?.iap_review === true;
     const needsFoundingStamp =
+      !reviewWithoutPlan &&
       isFoundingCoachWindowOpen() &&
       existing.data.onboarded_at &&
       !existing.data.organization_id &&
@@ -90,6 +96,19 @@ export async function ensureCoachProfile(ctx: CoachContext) {
         .single();
       if (upd.error) dbError(upd.error);
       return upd.data;
+    }
+
+    // A lifetime 100%-off code on the profile grants free access with no
+    // checkout (2026-11-27); covers codes applied before that change.
+    if (existing.data.promo_code && !reviewWithoutPlan) {
+      const { grantLifetimeFreeAccess } = await import("./promo.server");
+      if (await grantLifetimeFreeAccess(admin, userId, existing.data as never)) {
+        return {
+          ...existing.data,
+          entitlement: "promo_free" as const,
+          free_access_until: null,
+        };
+      }
     }
 
     return existing.data;
@@ -169,7 +188,14 @@ export async function getCoachProfile(ctx: CoachContext): Promise<CoachProfileRe
       .maybeSingle();
   };
 
-  const [levels, org, promo, checklist] = await Promise.all([
+  // Who bills (PRD #70): read beside the other reads, and only for a coach who
+  // may pay at all, so a free or club coach pays nothing for it.
+  const askWhoBills =
+    profile.entitlement === "paid" ||
+    ["trialing", "past_due", "unpaid"].includes(
+      (profile.subscription_status as string | null) ?? "",
+    );
+  const [levels, org, promo, checklist, applePlan, googlePlan] = await Promise.all([
     supabase
       .from("coach_levels")
       .select("sport, level_key, practice_hours_per_week")
@@ -183,12 +209,14 @@ export async function getCoachProfile(ctx: CoachContext): Promise<CoachProfileRe
       : Promise.resolve({ data: null, error: null } as const),
     promoLookup(),
     getCoachSetupChecklist(supabase, ctx.userId),
+    askWhoBills ? appStorePlan(admin, ctx.userId, "coach") : Promise.resolve(null),
+    askWhoBills ? playPlan(admin, ctx.userId, "coach") : Promise.resolve(null),
   ]);
   if (levels.error) dbError(levels.error);
   if (org.error) dbError(org.error);
   if (promo.error) dbError(promo.error);
 
-  const promoActive = promo.data?.active !== false;
+  const promoActive = promo.data?.active !== false && !isReservedPromoCode(profile.promo_code);
 
   const countRes = await supabase
     .from("coach_athletes")
@@ -227,8 +255,13 @@ export async function getCoachProfile(ctx: CoachContext): Promise<CoachProfileRe
 
   // Legacy card-free trials: only hit Stripe when the coach is actually
   // trialing, so the common case stays a pure DB read.
+
   let trialNeedsCard = false;
-  if (profile.subscription_status === "trialing" && profile.stripe_customer_id) {
+  if (
+    profile.subscription_status === "trialing" &&
+    profile.stripe_customer_id &&
+    !applePlan?.inForce
+  ) {
     try {
       const { createStripeClient } = await import("@/lib/stripe.server");
       const env = (profile.subscription_environment as "sandbox" | "live") ?? "sandbox";
@@ -251,9 +284,27 @@ export async function getCoachProfile(ctx: CoachContext): Promise<CoachProfileRe
   // a test-mode subscription, or a comped coach must never warn.
   const owesMoney =
     effectiveEntitlement !== "promo_free" && effectiveEntitlement !== "club_covered";
-  let billingPastDue = false;
+  // Grace is in force; billing retry has ended access, and then the columns
+  // carry no tier (a Stripe `unpaid` keeps one).
+  const appleGrace = applePlan?.status === "grace" && applePlan.inForce;
+  const appleRetry =
+    applePlan?.status === "billing_retry" &&
+    profile.subscription_status === "unpaid" &&
+    !profile.subscription_tier;
+  // Google Play's grace and account hold read the same way (Android PRD §6.8 B 7).
+  const playGrace = googlePlan?.status === "grace" && googlePlan.inForce;
+  const playHold =
+    (googlePlan?.status === "on_hold" || googlePlan?.status === "paused") &&
+    googlePlan.autoRenew &&
+    profile.subscription_status === "unpaid" &&
+    !profile.subscription_tier;
+  let billingPastDue = owesMoney && (appleGrace || appleRetry || playGrace || playHold);
   if (
     owesMoney &&
+    !applePlan?.inForce &&
+    !appleRetry &&
+    !googlePlan?.inForce &&
+    !playHold &&
     (profile.subscription_status === "past_due" || profile.subscription_status === "unpaid") &&
     profile.stripe_subscription_id &&
     subscriptionEnvironment
@@ -283,7 +334,8 @@ export async function getCoachProfile(ctx: CoachContext): Promise<CoachProfileRe
       trialEndsAt: (profile.trial_ends_at as string | null) ?? null,
       currentPeriodEnd: (profile.current_period_end as string | null) ?? null,
       hasStripeCustomer: Boolean(profile.stripe_customer_id),
-      promoCode: profile.promo_code ?? null,
+      // FOUNDING_COACH is never shown or offered as a code (2026-11-28).
+      promoCode: isReservedPromoCode(profile.promo_code) ? null : (profile.promo_code ?? null),
       promoLabel: promoActive ? (promo.data?.label ?? null) : null,
       promoPercentOff: promoActive ? (promo.data?.percent_off ?? 0) : 0,
       effectiveTier,
@@ -296,6 +348,13 @@ export async function getCoachProfile(ctx: CoachContext): Promise<CoachProfileRe
       subscriptionEnvironment,
       billingPastDue,
       checklist,
+      appStoreBilled:
+        !!applePlan?.inForce && ["active", "trialing", "grace"].includes(applePlan.status),
+      appStorePastDue: billingPastDue && (appleGrace || appleRetry),
+      webPlanAlsoBilled: !!applePlan?.webPlanParked || !!googlePlan?.webPlanParked,
+      playBilled:
+        !!googlePlan?.inForce && ["active", "trialing", "grace"].includes(googlePlan.status),
+      playPastDue: billingPastDue && (playGrace || playHold),
     },
     levels: (levels.data ?? []).map((r) => ({
       sport: r.sport,

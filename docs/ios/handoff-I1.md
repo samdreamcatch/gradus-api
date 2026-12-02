@@ -64,7 +64,7 @@ I1 is packages 1.1–1.5 in PRD Appendix F. Build them in the new `gradus-ios` r
 - **Dependencies stay minimal, all SPM:** `supabase-swift`, `swift-openapi-generator`/`-urlsession`, `GoogleSignIn-iOS` (only if the native Google path is chosen — else `ASWebAuthenticationSession`). No Firebase, no analytics, no crash SDK. Markdown via `AttributedString`, PDFs via `PDFKit`, audio via `AVFoundation`.
 - **Keep the Gradus look:** bundle EB Garamond (display; Fraunces stays bundled for the Gradus wordmark only), Atkinson Hyperlegible (body), JetBrains Mono (numbers). Colors come from the design tokens (§5). Native navigation and gestures, not a web port.
 - **Secrets on device:** only the Supabase publishable key and (if used) the Google iOS client ID. Everything else is server-side. Tokens in Keychain.
-- **No In-App Purchase.** Plan status is display-only; link out to the web only on the US storefront (PRD §6.8).
+- **No In-App Purchase** *(superseded 2026-11-25 by PRD #70)*. Plan status is display-only; link out to the web only on the US storefront (PRD §6.8).
 
 ---
 

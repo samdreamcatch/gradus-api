@@ -1,4 +1,5 @@
 import { FOUNDING_PRO_TRIAL_MONTHS } from "@/lib/paywall-flag";
+import { MAX_FREE_TRIAL_MONTHS } from "@/lib/checkout-free-start";
 import { createFileRoute, redirect, useNavigate } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -25,6 +26,8 @@ import {
   restoreFoundingCoachTier,
 } from "@/lib/coach-checkout.functions";
 import { validatePromoCode } from "@/lib/promo-codes.functions";
+import { getWebCheckoutState } from "@/lib/web-checkout.functions";
+import { storeSubscribeLinks, storesSellingSentence } from "@/components/app-store-badges";
 import { getStripe, getStripeEnvironment } from "@/lib/stripe";
 import { PaymentTestModeBanner } from "@/components/PaymentTestModeBanner";
 import { supabase } from "@/integrations/supabase/client";
@@ -85,6 +88,7 @@ type PromoState =
       label: string;
       durationInMonths: number | null;
       duration: "forever" | "repeating";
+      percentOff: number;
     }
   | { status: "invalid"; message: string };
 
@@ -150,6 +154,12 @@ function PaywallPage() {
   const claimFoundingFn = useServerFn(claimFoundingCoachTier);
   const restoreFoundingFn = useServerFn(restoreFoundingCoachTier);
   const validateCode = useServerFn(validatePromoCode);
+  const webCheckoutStateFn = useServerFn(getWebCheckoutState);
+  const webCheckoutState = useQuery({
+    queryKey: ["web-checkout-state"],
+    queryFn: () => webCheckoutStateFn(),
+    staleTime: 5 * 60_000,
+  });
   const {
     checkout: checkoutStatus,
     session_id: returnedSessionId,
@@ -308,6 +318,7 @@ function PaywallPage() {
           label: res.label ?? code,
           duration: res.duration,
           durationInMonths: res.durationInMonths,
+          percentOff: res.percentOff,
         });
       })
       .catch(() => setPromo({ status: "idle" }));
@@ -325,6 +336,14 @@ function PaywallPage() {
     entitlement === "paid" &&
     !!data?.profile.hasStripeCustomer &&
     ["active", "trialing", "past_due"].includes(subscriptionStatus ?? "");
+
+  // New plans are bought in the app(s) that sell (2026-11-27); a live web plan
+  // still switches tiers here.
+  const webCheckoutClosed = Boolean(webCheckoutState.data?.closed) && !hasActiveSub;
+  const storesSelling = {
+    apple: Boolean(webCheckoutState.data?.apple),
+    play: Boolean(webCheckoutState.data?.play),
+  };
 
   const switchTier = useCallback(
     async (tier: Tier) => {
@@ -433,6 +452,7 @@ function PaywallPage() {
         label: res.label ?? code,
         duration: res.duration,
         durationInMonths: res.durationInMonths,
+        percentOff: res.percentOff,
       });
     } catch {
       setPromo({ status: "invalid", message: "Couldn't check that code." });
@@ -614,12 +634,49 @@ function PaywallPage() {
     );
   }
 
+  // Billed through Apple or Google Play (PRD #70; Android PRD §6.8): a plan bought here would charge twice.
+  if (data?.profile.appStoreBilled || data?.profile.playBilled) {
+    const viaPlay = data.profile.playBilled && !data.profile.appStoreBilled;
+    return (
+      <div className="flex min-h-dvh items-center justify-center px-4 py-12">
+        <div className="flex max-w-md flex-col items-center text-center">
+          <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-accent/15 text-accent-ink">
+            <Sparkles className="h-6 w-6" />
+          </div>
+          <h1 className="font-display text-h2 text-text-primary">
+            Your plan is billed through {viaPlay ? "Google Play" : "Apple"}
+          </h1>
+          <p className="mt-2 text-sm text-text-secondary">
+            {viaPlay
+              ? "To change or cancel it, open the Play Store app, tap your profile picture, then Payments & subscriptions, then Subscriptions."
+              : "To change or cancel it, open Settings on your iPhone, tap your name, then Subscriptions."}
+          </p>
+          <Button
+            className="mt-6"
+            onClick={() =>
+              navigate({ to: onboardedAt ? "/coach/roster" : "/coach/onboarding", replace: true })
+            }
+          >
+            Back to workspace
+          </Button>
+        </div>
+      </div>
+    );
+  }
+
   const proPromoMonths = promo.status === "valid" ? (promo.durationInMonths ?? 0) : 0;
-  // Founding coaches get a one-time 1-month Pro trial (card required, no promo needed).
+  // Founding coaches get a one-time Pro trial (no card, no promo needed).
   const foundingProTrialAvailable =
     isFoundingCoach && !foundingProTrialUsed && promo.status !== "valid";
   const proMonths =
     proPromoMonths > 0 ? proPromoMonths : foundingProTrialAvailable ? FOUNDING_PRO_TRIAL_MONTHS : 0;
+  // Free starts take no card (checkout-free-start.ts); partial discounts still do.
+  const promoFree =
+    promo.status === "valid" &&
+    promo.percentOff >= 100 &&
+    proPromoMonths > 0 &&
+    proPromoMonths <= MAX_FREE_TRIAL_MONTHS;
+  const proStartNoCard = proPromoMonths > 0 ? promoFree : foundingProTrialAvailable;
   const proCtaLabel =
     proMonths > 0 ? `Start ${proMonths} month${proMonths === 1 ? "" : "s"} free` : "Continue";
 
@@ -634,9 +691,11 @@ function PaywallPage() {
           {isEntitled ? "Manage your plan" : "Activate your workspace"}
         </h1>
         <p className="mt-1.5 max-w-md text-center text-sm text-text-secondary">
-          {isEntitled
+          {isEntitled && !webCheckoutClosed
             ? "Change tier or apply a promo."
-            : "Pick a plan to get started. Cancel anytime."}
+            : webCheckoutClosed
+              ? storesSellingSentence(storesSelling)
+              : "Pick a plan to get started. Cancel anytime."}
         </p>
 
         {isEntitled && (
@@ -683,8 +742,11 @@ function PaywallPage() {
             // Founding coach on paid Coach Pro who could switch back to free Coach.
             const coachFoundingRestore = tier === "coach" && foundingOnPaidPro;
             const isCurrentTier = paidTier === tier;
-            const promoAppliesHere = isPro && promo.status === "valid";
-            const foundingTrialHere = isPro && foundingProTrialAvailable && !promoAppliesHere;
+            // Web offers (promo months, the founding trial) mean nothing once
+            // plans are bought in the iPhone app.
+            const promoAppliesHere = isPro && promo.status === "valid" && !webCheckoutClosed;
+            const foundingTrialHere =
+              isPro && foundingProTrialAvailable && !promoAppliesHere && !webCheckoutClosed;
 
             return (
               <div
@@ -779,7 +841,7 @@ function PaywallPage() {
                 {foundingTrialHere && (
                   <p className="mt-2 inline-flex items-center gap-1 rounded-md bg-accent/15 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-accent-ink sm:text-[11px]">
                     <Sparkles className="h-3 w-3" /> Founding · {FOUNDING_PRO_TRIAL_MONTHS} months
-                    free · card required
+                    free · no card needed
                   </p>
                 )}
 
@@ -858,6 +920,14 @@ function PaywallPage() {
                   >
                     {loading && selectedTier === tier ? "Switching…" : "Switch to free Coach"}
                   </Button>
+                ) : webCheckoutClosed ? (
+                  storeSubscribeLinks(storesSelling).map((l) => (
+                    <Button key={l.href} asChild className="mt-4 w-full text-xs sm:text-sm">
+                      <a href={l.href} target="_blank" rel="noopener noreferrer">
+                        {l.label}
+                      </a>
+                    </Button>
+                  ))
                 ) : (
                   <Button
                     type="button"
@@ -873,10 +943,12 @@ function PaywallPage() {
                   </Button>
                 )}
 
-                {isPro && !isCurrentTier && (
+                {isPro && !isCurrentTier && !webCheckoutClosed && (
                   <p className="mt-2 text-center text-[11px] text-text-tertiary">
                     {proMonths > 0
-                      ? `Card required — you won't be charged until your ${proMonths} free month${proMonths === 1 ? "" : "s"} end${proMonths === 1 ? "s" : ""}. Cancel anytime.`
+                      ? proStartNoCard
+                        ? `No card needed. To keep Coach Pro after your ${proMonths} free month${proMonths === 1 ? "" : "s"}, add a card before ${proMonths === 1 ? "it ends" : "they end"}.`
+                        : `Card required — you won't be charged until your ${proMonths} free month${proMonths === 1 ? "" : "s"} end${proMonths === 1 ? "s" : ""}. Cancel anytime.`
                       : "Cancel anytime"}
                   </p>
                 )}
@@ -969,105 +1041,109 @@ function PaywallPage() {
           </div>
         )}
 
-        {/* 2. Promo code CTA */}
-        <div className="mt-4 w-full">
-          {!promoOpen && promo.status !== "valid" ? (
-            <button
-              type="button"
-              onClick={() => setPromoOpen(true)}
-              className="press flex w-full items-center justify-between gap-3 rounded-xl border border-accent/40 bg-accent/10 px-4 py-3 text-left"
-            >
-              <span className="flex items-center gap-2.5">
-                <span className="flex h-8 w-8 items-center justify-center rounded-md bg-accent/20 text-accent-ink">
-                  <Tag className="h-4 w-4" />
-                </span>
-                <span className="flex flex-col">
-                  <span className="text-sm font-semibold text-text-primary">
-                    Have a promo code?
+        {/* 2. Promo code CTA: checkout-only codes, so hidden while the app sells */}
+        {!webCheckoutClosed && (
+          <div className="mt-4 w-full">
+            {!promoOpen && promo.status !== "valid" ? (
+              <button
+                type="button"
+                onClick={() => setPromoOpen(true)}
+                className="press flex w-full items-center justify-between gap-3 rounded-xl border border-accent/40 bg-accent/10 px-4 py-3 text-left"
+              >
+                <span className="flex items-center gap-2.5">
+                  <span className="flex h-8 w-8 items-center justify-center rounded-md bg-accent/20 text-accent-ink">
+                    <Tag className="h-4 w-4" />
                   </span>
-                  <span className="text-xs text-text-secondary">
-                    Unlock free months of Coach Pro
+                  <span className="flex flex-col">
+                    <span className="text-sm font-semibold text-text-primary">
+                      Have a promo code?
+                    </span>
+                    <span className="text-xs text-text-secondary">
+                      Unlock free months of Coach Pro
+                    </span>
                   </span>
                 </span>
-              </span>
-              <span className="text-[11px] font-semibold uppercase tracking-wider text-accent-ink">
-                Apply
-              </span>
-            </button>
-          ) : (
-            <div className="rounded-xl border border-divider bg-elevated p-3">
-              {promo.status === "valid" ? (
-                <div className="flex items-center justify-between gap-2">
-                  <div className="text-sm">
-                    <p className="font-semibold text-text-primary">
-                      <span className="font-mono uppercase tracking-widest">{promo.code}</span>{" "}
-                      applied
-                    </p>
-                    <p className="mt-0.5 text-xs text-text-secondary">
-                      {promo.label} — applies to Coach Pro. Card required, charges resume after free
-                      months.
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={clearPromo}
-                    className="text-xs text-text-secondary underline underline-offset-2"
-                  >
-                    Remove
-                  </button>
-                </div>
-              ) : (
-                <div className="flex flex-col gap-2 sm:flex-row sm:items-start">
-                  <div className="flex-1">
-                    <Input
-                      value={promoInput}
-                      onChange={(e) => setPromoInput(e.target.value.toUpperCase().slice(0, 32))}
-                      onKeyDown={(e) => {
-                        if (e.key === "Enter") {
-                          e.preventDefault();
-                          void applyPromo();
-                        }
-                      }}
-                      placeholder="Promo code"
-                      className="font-mono uppercase tracking-widest"
-                      autoComplete="off"
-                      spellCheck={false}
-                    />
-                    {promo.status === "invalid" && (
-                      <p className="mt-1 text-xs text-destructive">{promo.message}</p>
-                    )}
-                  </div>
-                  <div className="flex gap-2">
-                    <Button
+                <span className="text-[11px] font-semibold uppercase tracking-wider text-accent-ink">
+                  Apply
+                </span>
+              </button>
+            ) : (
+              <div className="rounded-xl border border-divider bg-elevated p-3">
+                {promo.status === "valid" ? (
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="text-sm">
+                      <p className="font-semibold text-text-primary">
+                        <span className="font-mono uppercase tracking-widest">{promo.code}</span>{" "}
+                        applied
+                      </p>
+                      <p className="mt-0.5 text-xs text-text-secondary">
+                        {promo.label} — applies to Coach Pro.{" "}
+                        {promoFree
+                          ? "No card needed."
+                          : "Card required, charges resume after free months."}
+                      </p>
+                    </div>
+                    <button
                       type="button"
-                      variant="secondary"
-                      size="sm"
-                      onClick={() => {
-                        setPromoOpen(false);
-                        setPromoInput("");
-                        setPromo({ status: "idle" });
-                      }}
+                      onClick={clearPromo}
+                      className="text-xs text-text-secondary underline underline-offset-2"
                     >
-                      Cancel
-                    </Button>
-                    <Button
-                      type="button"
-                      size="sm"
-                      onClick={applyPromo}
-                      disabled={promo.status === "validating" || !promoInput.trim()}
-                    >
-                      {promo.status === "validating" ? (
-                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                      ) : (
-                        "Apply"
+                      Remove
+                    </button>
+                  </div>
+                ) : (
+                  <div className="flex flex-col gap-2 sm:flex-row sm:items-start">
+                    <div className="flex-1">
+                      <Input
+                        value={promoInput}
+                        onChange={(e) => setPromoInput(e.target.value.toUpperCase().slice(0, 32))}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter") {
+                            e.preventDefault();
+                            void applyPromo();
+                          }
+                        }}
+                        placeholder="Promo code"
+                        className="font-mono uppercase tracking-widest"
+                        autoComplete="off"
+                        spellCheck={false}
+                      />
+                      {promo.status === "invalid" && (
+                        <p className="mt-1 text-xs text-destructive">{promo.message}</p>
                       )}
-                    </Button>
+                    </div>
+                    <div className="flex gap-2">
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        size="sm"
+                        onClick={() => {
+                          setPromoOpen(false);
+                          setPromoInput("");
+                          setPromo({ status: "idle" });
+                        }}
+                      >
+                        Cancel
+                      </Button>
+                      <Button
+                        type="button"
+                        size="sm"
+                        onClick={applyPromo}
+                        disabled={promo.status === "validating" || !promoInput.trim()}
+                      >
+                        {promo.status === "validating" ? (
+                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                        ) : (
+                          "Apply"
+                        )}
+                      </Button>
+                    </div>
                   </div>
-                </div>
-              )}
-            </div>
-          )}
-        </div>
+                )}
+              </div>
+            )}
+          </div>
+        )}
 
         {isEntitled && (
           <div className="mt-5 w-full text-center">

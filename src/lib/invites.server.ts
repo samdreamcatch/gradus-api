@@ -14,8 +14,10 @@ import type { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { ApiError } from "./api/errors";
 import { inBackground } from "./background";
 import { dbError } from "./db-error";
+import { isReservedPromoCode } from "./paywall-flag";
 import { notifyUsers, parentUserId } from "./push-notify.server";
 import { checkRosterRoom } from "./roster-limits";
+import { guardianAthleteAccess } from "./team.server";
 
 type Client = SupabaseClient<Database>;
 type Admin = typeof supabaseAdmin;
@@ -132,7 +134,7 @@ export async function resolveInviteCode(
       .select("code, active")
       .eq("code", promo)
       .maybeSingle();
-    return row?.active ? row.code : null;
+    return row?.active && !isReservedPromoCode(row.code) ? row.code : null;
   };
 
   if (coach.data) return { kind: "coach", valid: true, promoCode: null };
@@ -182,6 +184,20 @@ export type ParentInvitePreview = {
   athleteCount: number;
 };
 
+/**
+ * Every athlete a parent account can link a coach to: the ones it owns, and
+ * the ones it co-guards while the primary parent's Team plan is active, each
+ * once, owned first (`guardianAthleteAccess`, the same lock that makes a
+ * co-guardian read-only everywhere else). Mariah, 2026-11-28: a co-guardian's
+ * code links the athletes they're a guardian of.
+ */
+export async function guardedAthleteIds(admin: Admin, parentId: string): Promise<string[]> {
+  const access = await guardianAthleteAccess(admin, parentId, {
+    onReadError: (error) => dbError(error),
+  });
+  return access.filter((a) => !a.locked).map((a) => a.athleteId);
+}
+
 /** `getParentByInviteCode`: who a coach is about to link to. Rate-limited per IP. */
 export async function previewParentInvite(
   admin: Admin,
@@ -200,11 +216,14 @@ export async function previewParentInvite(
       message: "That parent invite code isn't valid.",
     });
   }
+  // The lookup function counts owned athletes only; a co-guardian's code links
+  // the athletes they guard too, so count what the claim would link.
+  const athleteIds = await guardedAthleteIds(admin, row.parent_id as string);
   return {
     parentId: row.parent_id as string,
     firstName: row.first_name as string,
     lastName: row.last_name as string,
-    athleteCount: row.athlete_count as number,
+    athleteCount: athleteIds.length,
   };
 }
 
@@ -287,7 +306,11 @@ export async function claimParentInvite(
   // Propagate the inviter's promo code onto the coach's own row so it
   // becomes their attribution + auto-applies at Stripe checkout.
   // First-invite-wins: only stamp when the coach doesn't already have one.
-  if (inviteRow.data.promo_code && !coach.data.promo_code) {
+  if (
+    inviteRow.data.promo_code &&
+    !isReservedPromoCode(inviteRow.data.promo_code) &&
+    !coach.data.promo_code
+  ) {
     await admin
       .from("coach_profiles")
       .update({ promo_code: inviteRow.data.promo_code })
@@ -295,10 +318,10 @@ export async function claimParentInvite(
       .is("promo_code", null);
   }
 
-  // Athletes under this parent
-  const athletesRes = await admin.from("athletes").select("id").eq("parent_id", parentId);
-  if (athletesRes.error) dbError(athletesRes.error);
-  const athleteIds = (athletesRes.data ?? []).map((a) => a.id);
+  // Athletes under this parent: the ones they own and the ones they co-guard
+  // (Mariah, 2026-11-28: a co-guardian's code links the athletes they're a
+  // guardian of, as the primary parent's does).
+  const athleteIds = await guardedAthleteIds(admin, parentId);
   if (athleteIds.length === 0) return { ok: true as const, athletes: 0, sports: 0 };
 
   // Plan cap: the DB trigger (enforce_coach_roster_cap) is the backstop, but
@@ -346,22 +369,34 @@ export async function claimParentInvite(
   const notifyParent = async () => {
     if (newLinksCount === 0) return;
     await inBackground("push:parent-invite-claimed", async () => {
-      const parentUser = await parentUserId(admin, parentId);
-      if (!parentUser) return;
-      await notifyUsers(admin, [parentUser], {
-        type: "connection",
-        route: "settings/connections",
-        title: "New coach connection",
-        body:
-          newLinksCount === 1
-            ? "A coach connected with your athlete."
-            : `A coach connected with ${newLinksCount} of your athletes.`,
-      });
+      // The code's owner, and the primary parent of any athlete they co-guard:
+      // a coach joining a child is news to the parent who owns the account.
+      const newIds = athleteIds.filter((id) => !existingIds.has(id));
+      const owners = await admin.from("athletes").select("parent_id").in("id", newIds);
+      // How many of the new athletes each parent answers for: the code's owner
+      // guards them all; a primary parent hears only about their own.
+      const counts = new Map<string, number>([[parentId, newLinksCount]]);
+      for (const r of owners.data ?? []) {
+        const owner = r.parent_id as string | null;
+        if (owner && owner !== parentId) counts.set(owner, (counts.get(owner) ?? 0) + 1);
+      }
+      for (const [recipient, count] of counts) {
+        const user = await parentUserId(admin, recipient);
+        if (!user) continue;
+        await notifyUsers(admin, [user], {
+          type: "connection",
+          route: "settings/connections",
+          title: "New coach connection",
+          body:
+            count === 1
+              ? "A coach connected with your athlete."
+              : `A coach connected with ${count} of your athletes.`,
+        });
+      }
     });
   };
 
   if (coachSports.length === 0) {
-    await notifyParent();
     await notifyParent();
     return { ok: true as const, athletes: athleteIds.length, sports: 0 };
   }
@@ -401,6 +436,7 @@ export async function claimParentInvite(
     .upsert(primaryRows, { onConflict: "athlete_id,sport", ignoreDuplicates: true });
   if (primaryIns.error) dbError(primaryIns.error);
 
+  await notifyParent();
   return { ok: true as const, athletes: athleteIds.length, sports: coachSports.length };
 }
 
@@ -441,7 +477,11 @@ export async function claimAdultAthleteInvite(
 
   // Propagate the athlete's promo code onto the coach for attribution and
   // Stripe checkout discount. First-invite-wins.
-  if (inviteRow.data.promo_code && !coach.data.promo_code) {
+  if (
+    inviteRow.data.promo_code &&
+    !isReservedPromoCode(inviteRow.data.promo_code) &&
+    !coach.data.promo_code
+  ) {
     await admin
       .from("coach_profiles")
       .update({ promo_code: inviteRow.data.promo_code })

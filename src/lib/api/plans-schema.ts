@@ -196,6 +196,8 @@ export const planDetailSchema = z.object({
   weeks: z.number().int().nullable().optional(),
   sessionsPerWeek: z.number().int().nullable().optional(),
   lessonCount: z.number().int().nullable().optional(),
+  /** "Publish in marketplace", in the coach's view. Optional for older clients and servers. */
+  listed: z.boolean().optional(),
   // One plan for several athletes (PRD decision #66). All optional.
   sharedCount: z.number().int().optional(),
   sharedFromId: z.string().optional(),

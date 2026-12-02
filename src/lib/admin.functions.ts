@@ -1426,6 +1426,32 @@ export const listAllUsers = createServerFn({ method: "POST" })
       }
       return out;
     };
+    // Plans a store bills (PRD #70; Android PRD §6.8 H) read "… · Apple" or
+    // "… · Google Play". Nothing before the migrations.
+    const [appleRes, playRes] = await Promise.all([
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      (supabaseAdmin as any)
+        .from("app_store_subscriptions")
+        .select("user_id, environment, displaced_web")
+        .eq("projected", true),
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      (supabaseAdmin as any)
+        .from("play_subscriptions")
+        .select("user_id, environment, displaced_web")
+        .eq("projected", true),
+    ]);
+    type StoreBilledRow = { user_id: string; environment: string; displaced_web: unknown };
+    const appleBilled = new Map<string, string>([
+      ...((appleRes.error ? [] : appleRes.data) ?? []).map((r: StoreBilledRow) => [
+        r.user_id,
+        // "+ web": a web plan is charged too, waiting to take over.
+        `${r.environment === "Sandbox" ? "Apple sandbox" : "Apple"}${r.displaced_web ? " + web" : ""}`,
+      ]),
+      ...((playRes.error ? [] : playRes.data) ?? []).map((r: StoreBilledRow) => [
+        r.user_id,
+        `${r.environment === "Test" ? "Google Play test" : "Google Play"}${r.displaced_web ? " + web" : ""}`,
+      ]),
+    ] as [string, string][]);
     const rows: UserRow[] = authUsers.map((u) => {
       const coach = coachByUser.get(u.id);
       const parent = parentByUser.get(u.id);
@@ -1526,6 +1552,9 @@ export const listAllUsers = createServerFn({ method: "POST" })
           : connections.total > 0
             ? "connected"
             : "unconnected";
+
+      const apple = appleBilled.get(u.id);
+      if (apple && subscriptionStatus) subscriptionStatus = `${subscriptionStatus} · ${apple}`;
 
       return {
         userId: u.id,
@@ -1746,6 +1775,9 @@ export const adminSetUserOrg = createServerFn({ method: "POST" })
       })
       .eq("id", coach.id);
     if (uErr) dbError(uErr);
+    // A live App Store plan takes over (or steps back) at once (PRD #70).
+    const { settleAppStorePlan } = await import("./app-store-guards.server");
+    await settleAppStorePlan(supabaseAdmin, data.userId);
     return { ok: true };
   });
 

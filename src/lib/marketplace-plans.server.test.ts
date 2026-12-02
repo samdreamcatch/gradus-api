@@ -85,6 +85,8 @@ const listing = (id: string, updatedAt: string) => ({
   title: `Plan ${id}`,
   kind: "template",
   status: "active",
+  listed: true,
+  athlete_id: null,
   price: "24.99",
   product_type: "program",
   selected_level: "basic_skills",
@@ -227,10 +229,9 @@ describe("getMarketplacePlans", () => {
     expect(plans.filters).toContainEqual(["eq", "coach.subscription_tier", "coach_pro"]);
     expect(plans.filters).toContainEqual(["is", "coach.organization_id", null]);
     expect(plans.filters.some((f) => f[0] === "neq")).toBe(false);
-    expect(plans.filters).toContainEqual([
-      "or",
-      "athlete_id.is.null,athlete_id.not.in.(a-me,a-kid)",
-    ]);
+    // Only plans with "Publish in marketplace" on and no athlete of their own.
+    expect(plans.filters).toContainEqual(["eq", "listed", true]);
+    expect(plans.filters).toContainEqual(["is", "athlete_id", null]);
   });
 
   it("flags the caller's own plans so the apps hide Buy", async () => {

@@ -26,15 +26,15 @@ export const draftLineStateSchema = z.enum([
 
 export const athleteRateSchema = z.object({
   rateKind: rateKindSchema,
-  rateCents: z.number(),
+  rateCents: z.number().int(),
 }) satisfies z.ZodType<AthleteRateDTO>;
 
 export const draftLineSchema = z.object({
   slotId: z.string(),
   occurrenceDate: z.string(),
-  startMinute: z.number(),
-  endMinute: z.number(),
-  amountCents: z.number(),
+  startMinute: z.number().int(),
+  endMinute: z.number().int(),
+  amountCents: z.number().int(),
   state: draftLineStateSchema,
   defaultIncluded: z.boolean(),
   // Decision #68: optional so an older build decodes the draft unchanged.
@@ -54,7 +54,7 @@ export const invoicePreviewSchema = z.object({
 
 export const invoiceLineSchema = z.object({
   occurrenceDate: z.string(),
-  amountCents: z.number(),
+  amountCents: z.number().int(),
   group: z.boolean().optional(),
   canceledBilled: z.boolean().optional(),
 }) satisfies z.ZodType<InvoiceLineDTO>;
@@ -65,10 +65,10 @@ export const invoiceSchema = z.object({
   athleteName: z.string(),
   periodStart: z.string(),
   periodEnd: z.string(),
-  totalCents: z.number(),
+  totalCents: z.number().int(),
   status: invoiceStatusSchema,
   createdAt: z.string(),
-  lineCount: z.number(),
+  lineCount: z.number().int(),
   // Decision #69: the ISO 4217 code the invoice was created in. Optional so an
   // older build decodes the invoice unchanged, and absent until the migration
   // is applied; a string, not an enum, so a currency added later still decodes.
@@ -94,8 +94,8 @@ export const invoicePageSchema = z.object({
 
 export const createInvoiceResultSchema = z.object({
   invoiceId: z.string(),
-  totalCents: z.number(),
-  lineCount: z.number(),
+  totalCents: z.number().int(),
+  lineCount: z.number().int(),
   // Decision #69: the code the database stamped on the new invoice, so the
   // caller labels it from the invoice and not from its own copy of the coach's
   // setting. Optional and a string for the reasons given on `invoiceSchema`.

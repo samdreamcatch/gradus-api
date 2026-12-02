@@ -178,11 +178,17 @@ export async function deleteAccountForUser(
   email: string | null,
   initiatedBy: "self" | "admin",
   minorChoices: MinorChoice[] = [],
+  options: { stopPlayRenewal?: boolean } = {},
 ): Promise<DeletionResult> {
   const choiceFor = new Map(minorChoices.map((c) => [c.athleteId, c.action]));
   let role: DeletionRole = "unknown";
   let athletesDeleted = 0;
   let athletesTransferred = 0;
+
+  // First, before anything is gone: with the person's yes, stop the Google
+  // Play subscription from renewing (Android PRD §6.8 B 10, N105). A failure
+  // stops the deletion, so nobody is left paying for an account that is gone.
+  if (options.stopPlayRenewal) await stopPlayRenewalFor(supabaseAdmin, userId);
 
   await deleteVoiceNotes(userId);
 
@@ -321,4 +327,101 @@ export async function deleteAccountForUser(
   if (delErr) throw new Error(delErr.message);
 
   return { role, athletesDeleted, athletesTransferred };
+}
+
+/** A plan Apple bills that is still live and renewing (PRD #70, §6.8 B 10); null otherwise. */
+export async function renewingAppStorePlan(userId: string) {
+  return renewingAppStorePlanFor(supabaseAdmin, userId);
+}
+
+/** A plan Google Play bills that is still charging and renewing (Android PRD §6.8 B 10); null otherwise. */
+export async function renewingPlayPlan(userId: string) {
+  return renewingPlayPlanFor(supabaseAdmin, userId);
+}
+
+export async function renewingPlayPlanFor(
+  admin: typeof supabaseAdmin,
+  userId: string,
+): Promise<{ productId: string; accessEndsAt: string; autoRenew: boolean } | null> {
+  const { chargingPlayPlanFor } = await import("./app-store-guards.server");
+  for (const kind of ["coach", "team"] as const) {
+    const plan = await chargingPlayPlanFor(admin, userId, kind);
+    if (plan?.autoRenew) {
+      return { productId: plan.productId, accessEndsAt: plan.accessEndsAt, autoRenew: true };
+    }
+  }
+  return null;
+}
+
+/**
+ * Stop every renewing Google Play plan of this account from being paid again
+ * (`subscriptionsv2.cancel`, `DEVELOPER_REQUESTED_STOP_PAYMENTS`: the paid
+ * period is kept, nothing is refunded). Throws 502 `play_cancel_failed` when
+ * Google could not be told, so the caller does not delete the account yet.
+ */
+export async function stopPlayRenewalFor(
+  admin: typeof supabaseAdmin,
+  userId: string,
+  deps: { api?: import("./play-api.server").PlayApi | null } = {},
+): Promise<string[]> {
+  const { playRowsForUser, playApi } = await import("./play-subscriptions.server");
+  const { isCharging } = await import("./play-state");
+  const { ApiError } = await import("./api/errors");
+  const now = new Date();
+  let rows;
+  try {
+    rows = await playRowsForUser(admin, userId);
+  } catch (err) {
+    if ((err as { code?: string }).code === "unavailable") return [];
+    throw err;
+  }
+  const renewing = rows.filter((r) => isCharging(r, now) && r.auto_renew !== false);
+  if (renewing.length === 0) return [];
+  let api;
+  try {
+    api = playApi(deps);
+  } catch {
+    throw new ApiError({
+      code: "play_cancel_failed",
+      status: 502,
+      message:
+        "We couldn't stop your Google Play subscription right now. Try again, or cancel it in Google Play first.",
+    });
+  }
+  const stopped: string[] = [];
+  for (const row of renewing) {
+    try {
+      await api.cancel(row.purchase_token, "DEVELOPER_REQUESTED_STOP_PAYMENTS");
+      stopped.push(row.purchase_token);
+    } catch (err) {
+      console.error("[account-deletion] play cancel failed", err);
+      throw new ApiError({
+        code: "play_cancel_failed",
+        status: 502,
+        message:
+          "We couldn't stop your Google Play subscription. Try again, or cancel it in Google Play first.",
+      });
+    }
+  }
+  // Google confirms by notification; record what we asked for meanwhile.
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  await (admin as any)
+    .from("play_subscriptions")
+    .update({ auto_renew: false })
+    .in("purchase_token", stopped);
+  return stopped;
+}
+
+export async function renewingAppStorePlanFor(
+  admin: typeof supabaseAdmin,
+  userId: string,
+): Promise<{ productId: string; accessEndsAt: string; autoRenew: boolean } | null> {
+  const { chargingAppStorePlan } = await import("./app-store-guards.server");
+  for (const kind of ["coach", "team"] as const) {
+    const plan = await chargingAppStorePlan(admin, userId, kind);
+    if (plan?.autoRenew) {
+      return { productId: plan.productId, accessEndsAt: plan.accessEndsAt, autoRenew: true };
+    }
+  }
+  return null;
 }

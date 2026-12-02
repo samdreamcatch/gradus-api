@@ -18,6 +18,8 @@ import {
 } from "@/lib/parent-checkout.functions";
 import { CoachVisibilitySection } from "@/components/parent/coach-visibility-toggles";
 import { openExternal } from "@/lib/browser-actions";
+import { getWebCheckoutState } from "@/lib/web-checkout.functions";
+import { storeSubscribeLinks, storesSellingSentence } from "@/components/app-store-badges";
 
 type Interval = "month" | "year";
 
@@ -43,21 +45,18 @@ const TEAM_FEATURES = [
   "Connect your athlete's coaches",
 ];
 
-
 export const Route = createFileRoute("/_authenticated/parent/team")({
   head: () => ({
     meta: [
       { title: "Team plan — Gradus" },
       {
         name: "description",
-        content:
-          "Add another parent or guardian to your athlete and manage your Gradus Team plan.",
+        content: "Add another parent or guardian to your athlete and manage your Gradus Team plan.",
       },
       { property: "og:title", content: "Team plan — Gradus" },
       {
         property: "og:description",
-        content:
-          "Add another parent or guardian to your athlete and manage your Gradus Team plan.",
+        content: "Add another parent or guardian to your athlete and manage your Gradus Team plan.",
       },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
@@ -72,6 +71,12 @@ function ParentTeamPage() {
   const openPortal = useServerFn(createParentBillingPortalSession);
 
   const status = useQuery({ queryKey: ["team-plan-status"], queryFn: () => fetchStatus() });
+  const webCheckoutStateFn = useServerFn(getWebCheckoutState);
+  const webCheckoutState = useQuery({
+    queryKey: ["web-checkout-state"],
+    queryFn: () => webCheckoutStateFn(),
+    staleTime: 5 * 60_000,
+  });
 
   const [clientSecret, setClientSecret] = useState<string | null>(null);
   const [interval, setInterval] = useState<Interval>("month");
@@ -156,7 +161,17 @@ function ParentTeamPage() {
   }
 
   const planActive = status.data?.active ?? false;
+  // Billed through Apple or Google Play (PRD #70; Android PRD §6.8): no plans to buy or billing to open here.
+  const appStoreBilled = status.data?.appStoreBilled ?? false;
+  const playBilled = (status.data?.playBilled ?? false) && !appStoreBilled;
+  const storeBilled = appStoreBilled || playBilled;
   const price = PRICE_MAP[interval];
+  // New plans are bought in the app(s) that sell (2026-11-27).
+  const webCheckoutClosed = Boolean(webCheckoutState.data?.closed);
+  const storesSelling = {
+    apple: Boolean(webCheckoutState.data?.apple),
+    play: Boolean(webCheckoutState.data?.play),
+  };
 
   return (
     <>
@@ -190,8 +205,22 @@ function ParentTeamPage() {
           </div>
         )}
 
-        {/* Plan cards */}
-        <div className="mt-5 flex w-full flex-col gap-3">
+        {appStoreBilled && (
+          <p className="mt-5 w-full rounded-xl border border-divider bg-card px-4 py-3 text-center text-sm text-text-secondary">
+            Your Team plan is billed through Apple. To change or cancel it, open Settings on your
+            iPhone, tap your name, then Subscriptions.
+          </p>
+        )}
+        {playBilled && (
+          <p className="mt-5 w-full rounded-xl border border-divider bg-card px-4 py-3 text-center text-sm text-text-secondary">
+            Your Team plan is billed through Google Play. To change or cancel it, open the Play
+            Store app, tap your profile picture, then Payments &amp; subscriptions, then
+            Subscriptions.
+          </p>
+        )}
+
+        {/* Plan cards: nothing to buy or manage here for a store-billed plan. */}
+        <div className={cn("mt-5 flex w-full flex-col gap-3", storeBilled && "hidden")}>
           {/* Single parent */}
           <div
             className={cn(
@@ -200,7 +229,9 @@ function ParentTeamPage() {
             )}
           >
             <div className="flex items-baseline justify-between gap-1">
-              <h2 className="font-display text-lg text-text-primary sm:text-h3">One parent or guardian</h2>
+              <h2 className="font-display text-lg text-text-primary sm:text-h3">
+                One parent or guardian
+              </h2>
               {!planActive && (
                 <span className="rounded-full bg-accent/15 px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wider text-accent-ink sm:text-[10px] sm:tracking-widest">
                   CURRENT
@@ -297,10 +328,21 @@ function ParentTeamPage() {
                 onClick={() => void handlePortal()}
               >
                 <CreditCard className="h-4 w-4" />
-                <span className="ml-1">
-                  {busy === "portal" ? "Opening…" : "Manage billing"}
-                </span>
+                <span className="ml-1">{busy === "portal" ? "Opening…" : "Manage billing"}</span>
               </Button>
+            ) : webCheckoutClosed ? (
+              <>
+                {storeSubscribeLinks(storesSelling).map((l) => (
+                  <Button key={l.href} asChild className="mt-4 w-full text-xs sm:text-sm">
+                    <a href={l.href} target="_blank" rel="noopener noreferrer">
+                      {l.label}
+                    </a>
+                  </Button>
+                ))}
+                <p className="mt-2 text-center text-[11px] text-text-tertiary">
+                  {storesSellingSentence(storesSelling, "Team is")}
+                </p>
+              </>
             ) : (
               <>
                 <Button

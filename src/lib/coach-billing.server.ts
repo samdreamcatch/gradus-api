@@ -13,6 +13,9 @@ import { siteUrl } from "@/lib/site-url";
 import type { CoachProfileDTO } from "./coach-profile-types";
 import { ApiError } from "./api/errors";
 import { dbError } from "./db-error";
+import { appStorePlan, type AppStorePlanDTO } from "./app-store-subscriptions.server";
+import { playPlan, type PlayPlanDTO } from "./play-subscriptions.server";
+import { billedByFrom, type BilledBy } from "./billed-by";
 import { getCoachProfile, type CoachContext } from "./coach-onboarding.server";
 
 /** The web's plan section (billing portal): update the card, cancel. */
@@ -28,9 +31,13 @@ export const BILLING_PAYWALL_URL = `${siteUrl()}/coach/paywall`;
  * The app's own "Upgrade to Coach Pro" buttons never read this: they always
  * open the paywall.
  */
-export function billingManageUrl(profile: Pick<CoachProfileDTO, "entitlement" | "hasStripeCustomer" | "subscriptionStatus">): string {
+export function billingManageUrl(
+  profile: Pick<CoachProfileDTO, "entitlement" | "hasStripeCustomer" | "subscriptionStatus">,
+): string {
   const live = ["active", "trialing", "past_due"].includes(profile.subscriptionStatus ?? "");
-  return profile.entitlement === "paid" && profile.hasStripeCustomer && live ? BILLING_MANAGE_URL : BILLING_PAYWALL_URL;
+  return profile.entitlement === "paid" && profile.hasStripeCustomer && live
+    ? BILLING_MANAGE_URL
+    : BILLING_PAYWALL_URL;
 }
 
 export type CoachBillingDTO = {
@@ -53,10 +60,20 @@ export type CoachBillingDTO = {
   promoLabel: string | null;
   promoPercentOff: number;
   manageUrl: string;
+  /** The plan Apple bills, live or in billing retry (PRD #70); null when there is none. */
+  appStore?: AppStorePlanDTO | null;
+  /** The plan Google Play bills (Android PRD §6.8 D); null when there is none. */
+  googlePlay?: PlayPlanDTO | null;
+  /** Who bills the plan in force: `web`, `apple`, `google_play`, or null when nothing paid is. */
+  billedBy?: BilledBy;
 };
 
 /** The billing fields of a coach profile, plus the web's manage link. */
-export function toCoachBilling(profile: CoachProfileDTO): CoachBillingDTO {
+export function toCoachBilling(
+  profile: CoachProfileDTO,
+  appStore: AppStorePlanDTO | null = null,
+  googlePlay: PlayPlanDTO | null = null,
+): CoachBillingDTO {
   return {
     entitlement: profile.entitlement,
     effectiveTier: profile.effectiveTier,
@@ -76,6 +93,16 @@ export function toCoachBilling(profile: CoachProfileDTO): CoachBillingDTO {
     promoLabel: profile.promoLabel,
     promoPercentOff: profile.promoPercentOff,
     manageUrl: billingManageUrl(profile),
+    appStore,
+    googlePlay,
+    billedBy: billedByFrom({
+      appStore,
+      googlePlay,
+      webLive:
+        profile.hasStripeCustomer &&
+        profile.entitlement === "paid" &&
+        ["active", "trialing", "past_due"].includes(profile.subscriptionStatus ?? ""),
+    }),
   };
 }
 
@@ -98,6 +125,10 @@ export async function getCoachBilling(ctx: CoachContext): Promise<CoachBillingDT
       message: "This account is not a coach.",
     });
   }
-  const { profile } = await getCoachProfile(ctx);
-  return toCoachBilling(profile);
+  const [{ profile }, appStore, googlePlay] = await Promise.all([
+    getCoachProfile(ctx),
+    appStorePlan(ctx.admin, ctx.userId, "coach"),
+    playPlan(ctx.admin, ctx.userId, "coach"),
+  ]);
+  return toCoachBilling(profile, appStore, googlePlay);
 }

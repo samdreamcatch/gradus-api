@@ -8,5 +8,7 @@ export function effectiveCoachEntitlement(input: {
 }): CoachEntitlement {
   if (input.entitlement !== "club_covered" || input.tier === "club") return input.entitlement;
   if (input.foundingCoach) return "promo_free";
-  return ["active", "trialing"].includes(input.subscriptionStatus ?? "") ? "paid" : "pending";
+  return ["active", "trialing", "past_due"].includes(input.subscriptionStatus ?? "")
+    ? "paid"
+    : "pending";
 }

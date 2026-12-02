@@ -7,6 +7,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { StripeEnv } from "@/lib/stripe.server";
 import { inBackground } from "./background";
 import { notifyUsers, parentUserId } from "./push-notify.server";
+import { settleStorePlans, storeMayWrite } from "./app-store-guards.server";
 
 type Client = SupabaseClient<any, any, any>;
 
@@ -92,6 +93,33 @@ export async function syncParentSubscription(
     (prev.current_period_end ? new Date(prev.current_period_end).toISOString() : null) !==
       nextPeriodEnd;
 
+  const userId = await parentUserId(supabase, parentId);
+  const live = ["active", "trialing", "past_due"].includes(subscription.status);
+  if (
+    userId &&
+    !(await storeMayWrite(supabase as never, userId, "parent", {
+      live,
+      environment: env,
+      columns: {
+        subscription_status: subscription.status,
+        subscription_tier: null,
+        trial_ends_at: null,
+        current_period_end: nextPeriodEnd,
+      },
+    }))
+  ) {
+    const ids = await supabase
+      .from("parent_profiles")
+      .update({
+        stripe_customer_id: customerIdOf(subscription),
+        stripe_subscription_id: subscription.id,
+        subscription_environment: env,
+      })
+      .eq("id", parentId);
+    if (ids.error) console.error("[team] parent subscription ids failed", ids.error);
+    return;
+  }
+
   const { error } = await supabase
     .from("parent_profiles")
     .update({
@@ -104,6 +132,7 @@ export async function syncParentSubscription(
     .eq("id", parentId);
   if (error) console.error("[team] parent subscription sync failed", error);
   else if (changed) await pushTeamPlanChanged(supabase, parentId);
+  await settleStorePlans(supabase as never, userId);
 }
 
 export async function markParentSubscriptionDeleted(
@@ -112,10 +141,27 @@ export async function markParentSubscriptionDeleted(
 ): Promise<void> {
   const parentId = await resolveParentId(supabase, subscription);
   if (!parentId) return;
+  const userId = await parentUserId(supabase, parentId);
+  if (
+    userId &&
+    !(await storeMayWrite(supabase as never, userId, "parent", {
+      live: false,
+      environment: "live",
+      columns: {
+        subscription_status: "canceled",
+        subscription_tier: null,
+        trial_ends_at: null,
+        current_period_end: null,
+      },
+    }))
+  ) {
+    return;
+  }
   const { error } = await supabase
     .from("parent_profiles")
     .update({ subscription_status: "canceled" })
     .eq("id", parentId);
   if (error) console.error("[team] parent subscription delete failed", error);
   else await pushTeamPlanChanged(supabase, parentId);
+  await settleStorePlans(supabase as never, userId);
 }

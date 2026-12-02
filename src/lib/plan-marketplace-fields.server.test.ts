@@ -157,6 +157,7 @@ describe("plan marketplace fields", () => {
       weeks: 8,
       sessionsPerWeek: null,
       lessonCount: 6,
+      listed: true,
     });
     expect(await getPlanMarketplaceFields(client, "missing")).toBeNull();
   });
@@ -175,6 +176,7 @@ describe("marketplaceFieldsForCopy", () => {
     weeks: 8,
     sessionsPerWeek: 3,
     lessonCount: 6,
+    listed: false,
   };
 
   it("takes the source's fields, its level range included, but never its image", () => {
@@ -189,6 +191,8 @@ describe("marketplaceFieldsForCopy", () => {
       weeks: 8,
       sessionsPerWeek: 3,
       lessonCount: 6,
+      // A copy keeps the source's "Publish in marketplace" unless the request sets it.
+      listed: false,
     });
   });
 
@@ -238,6 +242,7 @@ describe("default artwork on copies", () => {
       weeks: null,
       sessionsPerWeek: null,
       lessonCount: null,
+      listed: true,
     };
     expect(marketplaceFieldsForCopy(source, {}).media).toBe(DEFAULT_PLAN_MEDIA_URLS[0]);
   });
