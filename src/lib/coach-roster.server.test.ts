@@ -405,7 +405,7 @@ describe("addAthleteWithGuardian with starting levels (decision #60)", () => {
     const goals = writes.find((w) => w.table === "athlete_goals");
     expect(goals).toEqual({
       table: "athlete_goals",
-      method: "upsert",
+      method: "insert",
       payload: {
         athlete_id: "new-athlete",
         coach_id: "coach-1",
@@ -428,10 +428,11 @@ describe("addAthleteWithGuardian with starting levels (decision #60)", () => {
     // The goals land last: after the roster link, the sport scope and the invite.
     const order = writes.map((w) => `${w.method}:${w.table}`);
     expect(order.indexOf("insert:coach_athletes")).toBeLessThan(
-      order.indexOf("upsert:athlete_goals"),
+      order.indexOf("insert:athlete_goals"),
     );
-    // History before the goal row, so a refused history row leaves nothing behind.
-    expect(order.slice(-2)).toEqual(["insert:athlete_goals_history", "upsert:athlete_goals"]);
+    // History after the goal row, so the readers credit it to the goal now on file
+    // (a refused history row takes the goal back out).
+    expect(order.slice(-2)).toEqual(["insert:athlete_goals", "insert:athlete_goals_history"]);
   });
 
   it("a failed goals write is logged, never a failed invite: the athlete is created and the result returned", async () => {

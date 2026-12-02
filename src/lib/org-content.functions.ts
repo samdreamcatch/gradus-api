@@ -4,6 +4,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import type { Database } from "@/integrations/supabase/types";
 import { dbError } from "./db-error";
+import { clampPracticeHours, saveOrgLevelsInput } from "./org-levels";
 import { policyClient } from "./club-policy-schema";
 import { selectedOutstandingSigners } from "./club-policy";
 
@@ -855,7 +856,9 @@ export const listOrgLevels = createServerFn({ method: "POST" })
           levelKey: l.key,
           label: r?.label ?? l.label,
           sortOrder: r?.sort_order ?? i * 10,
-          practiceHoursPerWeek: r ? Number(r.practice_hours_per_week) : l.suggestedHours,
+          practiceHoursPerWeek: r
+            ? clampPracticeHours(Number(r.practice_hours_per_week))
+            : l.suggestedHours,
           isCustom: false,
           archived: !!r?.archived_at,
         });
@@ -866,7 +869,7 @@ export const listOrgLevels = createServerFn({ method: "POST" })
           levelKey: r.level_key,
           label: r.label,
           sortOrder: r.sort_order,
-          practiceHoursPerWeek: Number(r.practice_hours_per_week),
+          practiceHoursPerWeek: clampPracticeHours(Number(r.practice_hours_per_week)),
           isCustom: true,
           archived: !!r.archived_at,
         });
@@ -878,23 +881,7 @@ export const listOrgLevels = createServerFn({ method: "POST" })
 
 export const saveOrgLevels = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((i: unknown) =>
-    orgOnly
-      .extend({
-        sport: z.string().min(1).max(64),
-        levels: z
-          .array(
-            z.object({
-              levelKey: z.string().max(80).optional(),
-              label: z.string().trim().min(1).max(80),
-              practiceHoursPerWeek: z.number().min(0).max(80),
-              archived: z.boolean().default(false),
-            }),
-          )
-          .max(60),
-      })
-      .parse(i),
-  )
+  .inputValidator((i: unknown) => saveOrgLevelsInput.parse(i))
   .handler(async ({ data, context }) => {
     const orgId = data.organizationId;
     const admin = await assertOrgAdmin(context.supabase as Client, context.userId, orgId);

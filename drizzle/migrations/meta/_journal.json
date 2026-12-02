@@ -393,6 +393,13 @@
       "when": 1795641597041,
       "tag": "0055_practice_log_read_policies",
       "breakpoints": true
+    },
+    {
+      "idx": 56,
+      "version": "7",
+      "when": 1795974729470,
+      "tag": "0056_live_activity_sessions_platform",
+      "breakpoints": true
     }
   ]
 }

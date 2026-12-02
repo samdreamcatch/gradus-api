@@ -20,6 +20,13 @@ export const deleteAccountInput = z.object({
       }),
     )
     .default([]),
+  /**
+   * Android PRD §6.8 B 10 (N105): the person's answer to "Also stop your
+   * Google Play subscription from renewing?". True has the server cancel it
+   * (`DEVELOPER_REQUESTED_STOP_PAYMENTS`, the paid period is kept) before the
+   * account is deleted. Absent or false leaves it renewing, as with Apple.
+   */
+  stopPlayRenewal: z.boolean().optional(),
 });
 
 export type DeleteAccountInput = z.infer<typeof deleteAccountInput>;

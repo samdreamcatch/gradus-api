@@ -53,6 +53,13 @@ export const coachProfileSchema = z.object({
   checklist: coachSetupChecklistSchema.describe(
     "Setup steps the coach has completed, as the app reported them (PATCH /api/v1/coach/profile).",
   ),
+  // Optional so an app built against this contract still reads a server from before PRD #70.
+  appStoreBilled: z.boolean().optional(),
+  appStorePastDue: z.boolean().optional(),
+  webPlanAlsoBilled: z.boolean().optional(),
+  // Google Play's twins (Android PRD §6.8); optional for the same reason.
+  playBilled: z.boolean().optional(),
+  playPastDue: z.boolean().optional(),
 }) satisfies z.ZodType<CoachProfileDTO>;
 
 export const coachLevelSchema = z.object({
@@ -130,6 +137,8 @@ export const promoValidationSchema = z.union([
     percentOff: z.number(),
     duration: z.enum(["forever", "repeating"]),
     durationInMonths: z.number().nullable(),
+    /** True when applying the code grants free access on the server (lifetime 100% off, valid on Coach). */
+    lifetimeFree: z.boolean().optional(),
   }),
 ]) satisfies z.ZodType<PromoValidation>;
 
@@ -164,6 +173,16 @@ export const orgCodeVerificationSchema = z.union([
 export const claimOrganizationResultSchema = z.object({
   organizationId: z.string(),
   name: z.string(),
+  /** An Apple plan still billing; the app asks the coach to cancel it (PRD #70). */
+  appStoreBilled: z
+    .object({ productId: z.string(), accessEndsAt: z.string(), autoRenew: z.boolean() })
+    .nullable()
+    .optional(),
+  /** A Google Play plan still billing; the app asks the coach to cancel it in Google Play (Android PRD §6.8 B 10). */
+  playBilled: z
+    .object({ productId: z.string(), accessEndsAt: z.string(), autoRenew: z.boolean() })
+    .nullable()
+    .optional(),
 });
 
 export const subscriptionOutcomeSchema = z.union([
@@ -184,6 +203,16 @@ export const joinOrganizationResultSchema = z.union([
     organizationId: z.string(),
     name: z.string(),
     subscriptionOutcome: subscriptionOutcomeSchema,
+    /** An Apple plan still billing; the app asks the coach to cancel it (PRD #70). */
+    appStoreBilled: z
+      .object({ productId: z.string(), accessEndsAt: z.string(), autoRenew: z.boolean() })
+      .nullable()
+      .optional(),
+    /** A Google Play plan still billing; the app asks the coach to cancel it in Google Play. */
+    playBilled: z
+      .object({ productId: z.string(), accessEndsAt: z.string(), autoRenew: z.boolean() })
+      .nullable()
+      .optional(),
   }),
   z.object({ ok: z.literal(false), error: z.string() }),
 ]) satisfies z.ZodType<JoinOrganizationResult>;

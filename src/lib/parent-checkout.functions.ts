@@ -31,6 +31,10 @@ export const startTeamCheckout = createServerFn({ method: "POST" })
       const env = data.environment as StripeEnv;
       const stripe = createStripeClient(env);
       const { userId, supabase } = context;
+      const { supabaseAdmin: admin } = await import("@/integrations/supabase/client.server");
+      const { webCheckoutRefusal } = await import("@/lib/app-store-guards.server");
+      const refusal = await webCheckoutRefusal(admin, userId, "team");
+      if (refusal) return { error: refusal };
 
       const { data: profile } = await supabase
         .from("parent_profiles")

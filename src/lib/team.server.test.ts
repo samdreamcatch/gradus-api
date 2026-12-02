@@ -39,9 +39,13 @@ function fakeClient(rows: Record<string, unknown | null>, lists: Record<string, 
 
 const now = new Date("2026-09-06T12:00:00Z");
 
-function status(profile: Record<string, unknown> | null) {
+function status(profile: Record<string, unknown> | null, appStore: Record<string, unknown>[] = []) {
   return getTeamPlanStatus(
-    { userId: "u", supabase: fakeClient({ parent_profiles: profile }) },
+    {
+      userId: "u",
+      supabase: fakeClient({ parent_profiles: profile }),
+      admin: fakeClient({}, { app_store_subscriptions: appStore }),
+    },
     now,
   );
 }
@@ -59,6 +63,8 @@ describe("getTeamPlanStatus", () => {
       status: "active",
       currentPeriodEnd: "2026-10-06T00:00:00Z",
       hasBillingAccount: true,
+      appStoreBilled: false,
+      playBilled: false,
     });
   });
 
@@ -111,7 +117,14 @@ describe("getTeamPlanStatus", () => {
         current_period_end: null,
         stripe_customer_id: "cus_1",
       }),
-    ).toEqual({ active: false, status: null, currentPeriodEnd: null, hasBillingAccount: true });
+    ).toEqual({
+      active: false,
+      status: null,
+      currentPeriodEnd: null,
+      hasBillingAccount: true,
+      appStoreBilled: false,
+      playBilled: false,
+    });
   });
 
   it("a user without a parent profile is inactive with no billing account", async () => {
@@ -120,6 +133,8 @@ describe("getTeamPlanStatus", () => {
       status: null,
       currentPeriodEnd: null,
       hasBillingAccount: false,
+      appStoreBilled: false,
+      playBilled: false,
     });
   });
 });
@@ -283,5 +298,24 @@ describe("resolveGuardianAthleteAccess", () => {
       "a1",
     );
     expect(lapsed).toEqual({ athleteId: "a1", role: "co", locked: true });
+  });
+});
+
+describe("getTeamPlanStatus and Apple", () => {
+  it("says when Apple bills the plan in force", async () => {
+    const row = {
+      original_transaction_id: "1",
+      environment: "Production",
+      plan: "team",
+      product_id: "training.gradus.app.team.monthly",
+      purchased_at: "2026-09-01T00:00:00Z",
+      first_signed_at: "2026-09-01T00:00:00Z",
+      expires_at: "2026-10-01T00:00:00Z",
+      revoked_at: null,
+      projected: true,
+    };
+    const profile = { subscription_status: "active", current_period_end: "2026-10-01T00:00:00Z" };
+    expect((await status(profile, [row])).appStoreBilled).toBe(true);
+    expect((await status(profile, [{ ...row, projected: false }])).appStoreBilled).toBe(false);
   });
 });

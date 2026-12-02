@@ -5,6 +5,7 @@ import { getUpNext, upNextInput } from "./coach-up-next.server";
 import {
   getPendingLessonWrapUps,
   pendingWrapUpsInput,
+  previousLessonDay,
   recordLessonWrapUp,
 } from "./lesson-wrap-ups.server";
 
@@ -605,5 +606,51 @@ describe("pendingWrapUpSchema (what the route sends: unknown keys are dropped th
       11 * 60,
     );
     expect(rows.map((w) => w.activePlans)).toEqual([[], []]);
+  });
+});
+
+describe("a lesson that ends at midnight (Android E5)", () => {
+  const YESTERDAY = "2026-10-06"; // the Tuesday before TODAY
+  it("is pending with the next day's request, dated the day it happened, and never twice", async () => {
+    const t = {
+      athlete_lesson_slots: [
+        // Tuesday 23:00–24:00: unreachable with a currentMinute of 0–1439 on Tuesday.
+        lessonSlot({ id: "s1", day_of_week: 2, start_minute: 23 * 60, end_minute: 1440 }),
+        // Wednesday 09:00–09:30 for another athlete: today's, and listed first.
+        lessonSlot({ id: "s2", athlete_id: "a2" }),
+      ],
+    };
+    const rows = await pending(t, 10 * 60);
+    expect(rows.map((r) => [r.athleteId, r.lessonDate, r.lessonEndMinute])).toEqual([
+      ["a2", TODAY, 570],
+      ["a1", YESTERDAY, 1440],
+    ]);
+    // Wrapped up for Tuesday: gone. A wrap-up for Wednesday would not count.
+    const handled = {
+      ...t,
+      lesson_wrap_ups: [{ coach_id: "coach-1", athlete_id: "a1", lesson_date: YESTERDAY }],
+    };
+    expect((await pending(handled, 10 * 60)).map((r) => r.athleteId)).toEqual(["a2"]);
+    const wrongDay = {
+      ...t,
+      lesson_wrap_ups: [{ coach_id: "coach-1", athlete_id: "a1", lesson_date: TODAY }],
+    };
+    expect((await pending(wrongDay, 10 * 60)).map((r) => r.athleteId)).toEqual(["a2", "a1"]);
+  });
+  it("is pending on its own day for a client that asks at minute 1440", async () => {
+    const t = {
+      athlete_lesson_slots: [lessonSlot({ id: "s1", start_minute: 23 * 60, end_minute: 1440 })],
+    };
+    expect(await pending(t, 1439)).toEqual([]);
+    expect((await pending(t, 1440)).map((r) => [r.lessonDate, r.lessonEndMinute])).toEqual([
+      [TODAY, 1440],
+    ]);
+    expect(() => at(1441)).toThrow();
+  });
+  it("previousLessonDay steps back across a month and a year", () => {
+    expect(previousLessonDay("2026-10-07", 3)).toEqual({ lessonDate: "2026-10-06", dayOfWeek: 2 });
+    expect(previousLessonDay("2026-10-01", 4)).toEqual({ lessonDate: "2026-09-30", dayOfWeek: 3 });
+    expect(previousLessonDay("2027-01-01", 5)).toEqual({ lessonDate: "2026-12-31", dayOfWeek: 4 });
+    expect(previousLessonDay("2026-10-04", 0)).toEqual({ lessonDate: "2026-10-03", dayOfWeek: 6 });
   });
 });

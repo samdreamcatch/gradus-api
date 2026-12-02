@@ -37,7 +37,16 @@ function fakeClient(
     return self;
   };
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  return { client: { from: (table: string) => chain(table), rpc: async (name: string) => { calls.push(`rpc.${name}`); return { data: effectiveTier, error: null }; } } as any, calls };
+  return {
+    client: {
+      from: (table: string) => chain(table),
+      rpc: async (name: string) => {
+        calls.push(`rpc.${name}`);
+        return { data: effectiveTier, error: null };
+      },
+    } as any,
+    calls,
+  };
 }
 
 async function caught(run: () => Promise<unknown>): Promise<ApiError | null> {
@@ -80,6 +89,9 @@ const profile: CoachProfileDTO = {
     uploadProfilePhoto: false,
     saveFirstPlan: false,
   },
+  appStoreBilled: false,
+  appStorePastDue: false,
+  webPlanAlsoBilled: false,
 };
 
 describe("toCoachBilling", () => {
@@ -104,6 +116,9 @@ describe("toCoachBilling", () => {
       promoLabel: "Spring 20% off",
       promoPercentOff: 20,
       manageUrl: BILLING_MANAGE_URL,
+      appStore: null,
+      googlePlay: null,
+      billedBy: "web",
     });
     expect("promoCode" in billing).toBe(false);
     expect("id" in billing).toBe(false);
@@ -219,9 +234,14 @@ describe("getCoachBilling", () => {
       { coach_levels: [] },
       { coach_athletes: 7 },
     );
-    const admin = fakeClient({
-      promo_codes: { label: "Spring 20% off", percent_off: 20, active: true },
-    }, {}, {}, "club");
+    const admin = fakeClient(
+      {
+        promo_codes: { label: "Spring 20% off", percent_off: 20, active: true },
+      },
+      {},
+      {},
+      "club",
+    );
     const billing = await getCoachBilling({
       userId: "u",
       supabase: supabase.client,
@@ -246,6 +266,9 @@ describe("getCoachBilling", () => {
       promoLabel: "Spring 20% off",
       promoPercentOff: 20,
       manageUrl: BILLING_MANAGE_URL,
+      appStore: null,
+      googlePlay: null,
+      billedBy: "web",
     });
     expect(admin.calls.filter((c) => c.endsWith(".insert"))).toEqual([]);
   });

@@ -770,13 +770,13 @@ export const EMAIL_COPY_SCHEMA: Record<string, TemplateCopy> = {
       footer: "Questions about billing? Just reply to this email.",
 
       subjectTrialEnding: "Your Gradus free trial ends in 3 days",
-      previewTrialEnding: "Your card will be charged on {eventDate} unless you cancel",
+      previewTrialEnding: "Your free trial ends on {eventDate}",
       eyebrowTrialEnding: "Trial ending soon",
       headingTrialEnding: "Your free trial ends {eventDate}, {firstName}.",
       bodyTrialEnding:
-        "Heads up — your free trial of <strong>{planLabel}</strong> ends on <strong>{eventDate}</strong>. When it does, the card on file is charged and your plan continues without interruption.",
+        "Heads up — your free trial of <strong>{planLabel}</strong> ends on <strong>{eventDate}</strong>. If you have a card on file, it's charged then and your plan continues without interruption. If you don't, add one in billing settings before {eventDate} to keep your plan — otherwise it ends with your trial.",
       detailTrialEnding:
-        "Nothing to do if you'd like to keep going. If you'd rather not continue, you can cancel any time before {eventDate} in billing settings and you won't be charged.",
+        "If you'd rather not continue, you can cancel any time before {eventDate} in billing settings and you won't be charged.",
       ctaLabelTrialEnding: "Manage my plan",
 
       subjectPaymentFailed: "We couldn't process your Gradus payment",
@@ -844,7 +844,7 @@ export const EMAIL_COPY_SCHEMA: Record<string, TemplateCopy> = {
     displayName: "Removed from club",
     category: "App",
     description:
-      "Sent to a coach when they leave, or are removed from, a club plan. Explains the 90-day free window and the WELCOME_BACK discount.",
+      "Sent to a coach when a club removes them from its plan. Explains the 90-day free window and the WELCOME_BACK discount; while plans are sold only in the apps, points there instead; a coach billed through Apple or Google Play hears that their plan carries on.",
     slots: [
       { key: "preview", label: "Inbox preview", kind: "text", variables: ["orgName"] },
       { key: "subject", label: "Subject line", kind: "text", variables: ["orgName"] },
@@ -868,6 +868,45 @@ export const EMAIL_COPY_SCHEMA: Record<string, TemplateCopy> = {
         variables: ["freeUntil"],
       },
       { key: "ctaLabel", label: "Button label", kind: "text" },
+      {
+        key: "bodyInApp",
+        label: "Secondary paragraph while plans are sold only in the iPhone app",
+        kind: "textarea",
+        variables: ["freeUntil"],
+      },
+      { key: "ctaLabelInApp", label: "Button label (App Store)", kind: "text" },
+      {
+        key: "bodyInAppAndroidToo",
+        label: "Sentence added after the iPhone paragraph while the Android app sells too",
+        kind: "textarea",
+      },
+      {
+        key: "bodyInAndroidApp",
+        label: "Secondary paragraph while plans are sold only in the Android app",
+        kind: "textarea",
+        variables: ["freeUntil"],
+      },
+      { key: "ctaLabelInAndroidApp", label: "Button label (Google Play)", kind: "text" },
+      {
+        key: "previewAppleBilled",
+        label: "Inbox preview (plan billed through Apple)",
+        kind: "text",
+      },
+      {
+        key: "bodyAppleBilled",
+        label: "Secondary paragraph (plan billed through Apple)",
+        kind: "textarea",
+      },
+      {
+        key: "previewPlayBilled",
+        label: "Inbox preview (plan billed through Google Play)",
+        kind: "text",
+      },
+      {
+        key: "bodyPlayBilled",
+        label: "Secondary paragraph (plan billed through Google Play)",
+        kind: "textarea",
+      },
       { key: "signOff", label: "Handwritten sign-off", kind: "text" },
       { key: "footer", label: "Fine-print footer", kind: "textarea" },
     ],
@@ -880,6 +919,19 @@ export const EMAIL_COPY_SCHEMA: Record<string, TemplateCopy> = {
         "You're no longer on <strong>{orgName}</strong>'s Gradus plan. Nothing has been deleted — your athletes, plans, and history are all still here.",
       body: "Your account stays free until <strong>{freeUntil}</strong>. After that, pick a Coach or Coach Pro plan to keep going — we've already applied your <strong>WELCOME_BACK</strong> discount, so your first 3 months are free when you upgrade.",
       ctaLabel: "See my plan options",
+      bodyInApp:
+        "Your account stays free until <strong>{freeUntil}</strong>. After that, choose Coach or Coach Pro in the Gradus iPhone app to keep going.",
+      ctaLabelInApp: "Get Gradus on the App Store",
+      bodyInAppAndroidToo: "On Android, choose a plan in the Gradus app from Google Play.",
+      bodyInAndroidApp:
+        "Your account stays free until <strong>{freeUntil}</strong>. After that, choose Coach or Coach Pro in the Gradus Android app to keep going.",
+      ctaLabelInAndroidApp: "Get Gradus on Google Play",
+      previewAppleBilled: "Your Gradus plan carries on",
+      bodyAppleBilled:
+        "Your plan billed through Apple carries on, so nothing changes in what you can do. To change or cancel it, open Settings on your iPhone, tap your name, then Subscriptions.",
+      previewPlayBilled: "Your Gradus plan carries on",
+      bodyPlayBilled:
+        "Your plan billed through Google Play carries on, so nothing changes in what you can do. To change or cancel it, open the Play Store app, tap your profile picture, then Payments & subscriptions, then Subscriptions.",
       signOff: "— The Gradus team",
       footer: "Questions? Just reply to this email.",
     },

@@ -284,12 +284,59 @@ describe("applyCoachStartingLevels", () => {
     currentLevelKey: "pre_juvenile",
     seasonGoalKey: "juvenile",
   };
+  type Write = { table: string; method: string; payload: unknown };
+  type DbError = { code: string; message: string };
 
-  it("writes the first goals row with an empty long-term goal and records a coach change", async () => {
-    const writes: { table: string; method: string; payload: unknown }[] = [];
-    expect(await applyCoachStartingLevels(fakeAdmin({}, {}, writes), args)).toBe(true);
-    // History first, so a refused history row leaves no unattributed goal behind.
+  /** Inserts answer with `errors[table]` (or the new goal's id); deletes are recorded. */
+  function writesFake(errors: Record<string, DbError> = {}, writes: Write[] = []) {
+    const chain = (table: string) => {
+      let result: { data: unknown; error: DbError | null } = { data: null, error: null };
+      const self: Record<string, unknown> = {};
+      self.insert = (payload: unknown) => {
+        writes.push({ table, method: "insert", payload });
+        result = errors[table]
+          ? { data: null, error: errors[table] }
+          : { data: { id: "goal-1" }, error: null };
+        return self;
+      };
+      let deleting: Record<string, unknown> | null = null;
+      self.delete = () => {
+        deleting = {};
+        writes.push({ table, method: "delete", payload: deleting });
+        return self;
+      };
+      self.select = () => self;
+      // A delete's filters are recorded on its write; reads ignore them.
+      self.eq = (column: string, value: unknown) => {
+        if (deleting) deleting[column] = value;
+        return self;
+      };
+      self.maybeSingle = async () => result;
+      self.then = (resolve: (v: unknown) => void) => resolve(result);
+      return self;
+    };
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    return { from: (table: string) => chain(table) } as any;
+  }
+
+  it("inserts the first goals row, then records the coach change after it", async () => {
+    const writes: Write[] = [];
+    expect(await applyCoachStartingLevels(writesFake({}, writes), args)).toBe(true);
+    // Goal first: history older than the goal row is read as an earlier era, so a
+    // coach row written first was never credited ("Set by you" never showed).
     expect(writes).toEqual([
+      {
+        table: "athlete_goals",
+        method: "insert",
+        payload: {
+          athlete_id: "a1",
+          coach_id: "coach-1",
+          sport: "figure_skating",
+          current_level_key: "pre_juvenile",
+          season_goal_key: "juvenile",
+          long_term_goal: "",
+        },
+      },
       {
         table: "athlete_goals_history",
         method: "insert",
@@ -304,40 +351,85 @@ describe("applyCoachStartingLevels", () => {
           previous_current_level_key: null,
         }),
       },
-      {
-        table: "athlete_goals",
-        method: "upsert",
-        payload: {
-          athlete_id: "a1",
-          coach_id: "coach-1",
-          sport: "figure_skating",
-          current_level_key: "pre_juvenile",
-          season_goal_key: "juvenile",
-          long_term_goal: "",
-        },
-      },
     ]);
   });
 
-  it("writes nothing when the family (or an earlier import) already saved goals for the sport", async () => {
-    const writes: { table: string; method: string; payload: unknown }[] = [];
-    const admin = fakeAdmin(
-      {
-        athlete_goals: {
-          current_level_key: "juvenile",
-          season_goal_key: "intermediate",
-          long_term_goal: "",
-        },
-      },
-      {},
+  it("never overwrites goals the family saved first, even a moment before: no history row", async () => {
+    const writes: Write[] = [];
+    const admin = writesFake(
+      { athlete_goals: { code: "23505", message: "duplicate key value" } },
       writes,
     );
     expect(await applyCoachStartingLevels(admin, args)).toBe(false);
-    expect(writes).toEqual([]);
+    expect(writes.map((w) => `${w.table}.${w.method}`)).toEqual(["athlete_goals.insert"]);
+  });
+
+  it("takes the goal back out when history refuses the coach row, so nothing is unattributed", async () => {
+    const writes: Write[] = [];
+    const admin = writesFake(
+      { athlete_goals_history: { code: "23514", message: "violates check constraint" } },
+      writes,
+    );
+    await expect(applyCoachStartingLevels(admin, args)).rejects.toThrow();
+    expect(writes.map((w) => `${w.table}.${w.method}`)).toEqual([
+      "athlete_goals.insert",
+      "athlete_goals_history.insert",
+      "athlete_goals.delete",
+    ]);
+    // Only while the row still holds the coach's values: a family save that
+    // landed on it in between stays.
+    expect(writes[2].payload).toEqual({
+      id: "goal-1",
+      current_level_key: "pre_juvenile",
+      season_goal_key: "juvenile",
+      long_term_goal: "",
+    });
   });
 });
 
 describe("prefilledGoalsForAthletes", () => {
+  it("names the coach who set the levels, not the primary coach the goal row is stamped with", async () => {
+    const admin = fakeAdmin(
+      {},
+      {
+        athlete_goals: [
+          {
+            athlete_id: "a1",
+            sport: "figure_skating",
+            coach_id: "coach-primary",
+            current_level_key: "pre_juvenile",
+            season_goal_key: "juvenile",
+            long_term_goal: "",
+            created_at: "2026-11-28T10:00:00Z",
+          },
+        ],
+        athlete_goals_history: [
+          {
+            athlete_id: "a1",
+            sport: "figure_skating",
+            changed_by_role: "coach",
+            changed_by_user_id: "co-coach-user",
+            created_at: "2026-11-28T10:00:01Z",
+          },
+        ],
+        coach_profiles: [
+          {
+            id: "coach-primary",
+            user_id: "primary-user",
+            first_name: "Renata",
+            last_name: "Pruitt",
+          },
+          { id: "coach-co", user_id: "co-coach-user", first_name: "Linnea", last_name: "Corwin" },
+        ],
+      },
+    );
+    const out = await prefilledGoalsForAthletes(admin, ["a1"]);
+    expect(out.get("a1")?.[0]).toMatchObject({
+      suggestedByCoach: true,
+      suggestedByCoachName: "Linnea Corwin",
+    });
+  });
+
   it("names the coach while the latest author is the coach, and not after the family saved", async () => {
     const admin = fakeAdmin(
       {},

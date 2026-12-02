@@ -39,6 +39,7 @@ function DemoAccountsPage() {
   const [athleteUsername, setAthleteUsername] = useState(DEFAULTS.athleteUsername);
   const [password, setPassword] = useState("");
   const [reset, setReset] = useState(false);
+  const [noPlan, setNoPlan] = useState(false);
   const [result, setResult] = useState<DemoAccountsResult | null>(null);
 
   const status = useQuery({
@@ -49,7 +50,7 @@ function DemoAccountsPage() {
 
   const seed = useMutation({
     mutationFn: () =>
-      seedFn({ data: { coachEmail, parentEmail, athleteUsername, password, reset } }),
+      seedFn({ data: { coachEmail, parentEmail, athleteUsername, password, reset, noPlan } }),
     onSuccess: (r) => {
       setResult(r);
       setPassword("");
@@ -153,6 +154,12 @@ function DemoAccountsPage() {
             <Switch id="demo-reset" checked={reset} onCheckedChange={setReset} />
             <Label htmlFor="demo-reset">
               Reset: delete existing demo accounts with these emails first
+            </Label>
+          </div>
+          <div className="flex items-center gap-2">
+            <Switch id="demo-no-plan" checked={noPlan} onCheckedChange={setNoPlan} />
+            <Label htmlFor="demo-no-plan">
+              No plan: the coach isn&rsquo;t founding and has no plan, for reviewing In-App Purchase
             </Label>
           </div>
           <Button

@@ -22,8 +22,14 @@ export { DELETE_CONFIRM_PHRASE, deleteAccountInput };
 export const getDeletionImpact = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => {
-    const { listOrphanedMinors } = await import("@/lib/account-deletion.server");
-    return { minors: await listOrphanedMinors(context.userId) };
+    const { listOrphanedMinors, renewingAppStorePlan, renewingPlayPlan } =
+      await import("@/lib/account-deletion.server");
+    const [minors, appStoreSubscription, playSubscription] = await Promise.all([
+      listOrphanedMinors(context.userId),
+      renewingAppStorePlan(context.userId),
+      renewingPlayPlan(context.userId),
+    ]);
+    return { minors, appStoreSubscription, playSubscription };
   });
 
 /**
@@ -42,6 +48,8 @@ export const deleteMyAccount = createServerFn({ method: "POST" })
     }
 
     const { deleteAccountForUser } = await import("@/lib/account-deletion.server");
-    const result = await deleteAccountForUser(userId, email, "self", data.minorChoices);
+    const result = await deleteAccountForUser(userId, email, "self", data.minorChoices, {
+      stopPlayRenewal: data.stopPlayRenewal === true,
+    });
     return { ok: true as const, ...result };
   });

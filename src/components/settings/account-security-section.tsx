@@ -10,6 +10,7 @@ import {
   getDeletionImpact,
 } from "@/lib/account-deletion.functions";
 import { useQuery } from "@tanstack/react-query";
+import { Checkbox } from "@/components/ui/checkbox";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import {
   AlertDialog,
@@ -161,6 +162,8 @@ function DeleteAccountDialog({
   const [typed, setTyped] = useState("");
   const [deleting, setDeleting] = useState(false);
   const [choices, setChoices] = useState<Record<string, "keep" | "delete">>({});
+  // Android PRD §6.8 B 10 (N105): "Also stop your Google Play subscription from renewing?"
+  const [stopPlayRenewal, setStopPlayRenewal] = useState(false);
   const deleteFn = useServerFn(deleteMyAccount);
   const impactFn = useServerFn(getDeletionImpact);
   const navigate = useNavigate();
@@ -185,6 +188,7 @@ function DeleteAccountDialog({
             athleteId: m.id,
             action: choices[m.id] ?? ("keep" as const),
           })),
+          stopPlayRenewal: !!impact?.playSubscription && stopPlayRenewal,
         },
       });
       if (result && "ok" in result && result.ok === false) {
@@ -233,6 +237,40 @@ function DeleteAccountDialog({
             </div>
           </AlertDialogDescription>
         </AlertDialogHeader>
+
+        {impact?.appStoreSubscription ? (
+          <div className="space-y-1 rounded-md border border-divider bg-elevated p-3">
+            <p className="text-sm font-bold text-text-primary">Your plan is billed through Apple</p>
+            <p className="text-xs text-text-secondary">
+              Deleting your account doesn't cancel it, and Apple keeps billing until you do. Cancel
+              first: open Settings on your iPhone, tap your name, then Subscriptions.
+            </p>
+          </div>
+        ) : null}
+
+        {impact?.playSubscription ? (
+          <div className="space-y-2 rounded-md border border-divider bg-elevated p-3">
+            <p className="text-sm font-bold text-text-primary">
+              Your plan is billed through Google Play
+            </p>
+            <p className="text-xs text-text-secondary">
+              It keeps renewing until you cancel it there: open the Play Store app, tap your profile
+              picture, then Payments &amp; subscriptions, then Subscriptions.
+            </p>
+            <div className="flex items-start gap-2">
+              <Checkbox
+                id="stop-play-renewal"
+                checked={stopPlayRenewal}
+                onCheckedChange={(v) => setStopPlayRenewal(v === true)}
+                className="mt-0.5"
+              />
+              <Label htmlFor="stop-play-renewal" className="text-xs font-normal leading-snug">
+                Also stop my Google Play subscription from renewing. You keep what you've paid for
+                until it ends; nothing is refunded.
+              </Label>
+            </div>
+          </div>
+        ) : null}
 
         {minors.length > 0 ? (
           <div className="space-y-3 rounded-md border border-divider bg-elevated p-3">

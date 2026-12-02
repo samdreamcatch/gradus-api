@@ -6,6 +6,8 @@
  */
 import { z } from "zod";
 import type { CoachBillingDTO } from "@/lib/coach-billing.server";
+import { appStorePlanSchema } from "./app-store-purchases-schema";
+import { billedBySchema, playPlanSchema } from "./play-purchases-schema";
 import { coachEffectiveTierSchema, coachEntitlementSchema } from "./onboarding-schema";
 
 export const coachBillingSchema = z.object({
@@ -27,4 +29,10 @@ export const coachBillingSchema = z.object({
   promoLabel: z.string().nullable(),
   promoPercentOff: z.number(),
   manageUrl: z.string(),
+  // Optional so an app built against this contract still reads a server from before PRD #70.
+  appStore: appStorePlanSchema.nullable().optional(),
+  // The plan Google Play bills (Android PRD §6.8 D); optional for the same reason.
+  googlePlay: playPlanSchema.nullable().optional(),
+  // Who bills the plan in force, so no client guesses from `hasStripeCustomer`.
+  billedBy: billedBySchema.optional(),
 }) satisfies z.ZodType<CoachBillingDTO>;

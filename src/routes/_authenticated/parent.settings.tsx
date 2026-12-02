@@ -399,6 +399,30 @@ function PlanSection() {
           ? `Renews ${periodEnd}.`
           : "Up to 3 parents or guardians per athlete.";
 
+  if (status?.appStoreBilled || status?.playBilled) {
+    const store = status.playBilled && !status.appStoreBilled ? "Google Play" : "Apple";
+    return (
+      <>
+        <ParentPlanCard
+          label="Team plan"
+          description={
+            raw === "past_due"
+              ? store === "Apple"
+                ? "Apple couldn't renew your plan. Update your payment method in your Apple Account."
+                : "Payment failed. Fix your payment method in Google Play."
+              : `Billed through ${store}${periodEnd ? ` · renews or ends ${periodEnd}` : ""}.`
+          }
+          status={raw === "past_due" ? tag : { label: store, tone: "accent" as const }}
+        />
+        <p className="px-1 text-sm text-text-secondary">
+          {store === "Apple"
+            ? "To change or cancel it, open Settings on your iPhone, tap your name, then Subscriptions."
+            : "To change or cancel it, open the Play Store app, tap your profile picture, then Payments & subscriptions, then Subscriptions."}
+        </p>
+      </>
+    );
+  }
+
   return (
     <>
       <ParentPlanCard label="Team plan" description={description} status={tag} />

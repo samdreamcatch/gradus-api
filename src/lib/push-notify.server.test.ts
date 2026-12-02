@@ -471,11 +471,21 @@ describe("a whole squad at once (a plan shared with several athletes)", () => {
       [
         {
           userIds: ["u1"],
-          message: { type: "plan_updated", route: "plans/copy-1", title: "Plan updated", body: "A" },
+          message: {
+            type: "plan_updated",
+            route: "plans/copy-1",
+            title: "Plan updated",
+            body: "A",
+          },
         },
         {
           userIds: ["u2", "u2", ""],
-          message: { type: "plan_updated", route: "plans/copy-2", title: "Plan updated", body: "B" },
+          message: {
+            type: "plan_updated",
+            route: "plans/copy-2",
+            title: "Plan updated",
+            body: "B",
+          },
         },
         { userIds: [], message: { type: "plan_updated", route: "plans/copy-3", title: "x" } },
       ],
@@ -495,10 +505,174 @@ describe("a whole squad at once (a plan shared with several athletes)", () => {
     const { admin, rpcs } = fakeAdmin({ device_tokens: [] });
     const report = await notifyMany(
       admin,
-      [{ userIds: ["u1"], message: { type: "plan_assigned", route: "plans/p", title: "New plan" } }],
+      [
+        {
+          userIds: ["u1"],
+          message: { type: "plan_assigned", route: "plans/p", title: "New plan" },
+        },
+      ],
       { config: null },
     );
     expect(report.skipped).toBe("no_config");
     expect(rpcs.length).toBe(1);
+  });
+});
+
+/* ------------------------------------------------------- Android (S-3) */
+
+import { fcmPayload } from "./push-notify.server";
+import type { FcmConfig, FcmOutcome, FcmRequest } from "./fcm.server";
+
+const fcmConfig: FcmConfig = {
+  projectId: "gradus-test",
+  account: { clientEmail: "fcm@test", privateKeyPem: "unused" },
+};
+
+function fcmSpy(outcomeFor: (req: FcmRequest) => FcmOutcome = () => ({ ok: true, name: null })) {
+  const sent: FcmRequest[] = [];
+  const sendFcm = async (_config: FcmConfig, req: FcmRequest): Promise<FcmOutcome> => {
+    sent.push(req);
+    return outcomeFor(req);
+  };
+  return { sendFcm, sent };
+}
+
+describe("fcmPayload (Android PRD §6.6, S-3)", () => {
+  it("is data-only with the same type/route/v/uid as APNs, plus title, body, threadId, category, collapseId", () => {
+    expect(
+      fcmPayload(
+        {
+          ...roomMessagePush("r1", "Coach Linnea", "Nice loop"),
+          collapseId: "msg:1",
+        },
+        "u1",
+      ),
+    ).toEqual({
+      data: {
+        type: "message",
+        route: "rooms/r1",
+        v: "1",
+        uid: "u1",
+        title: "Coach Linnea",
+        body: "Nice loop",
+        threadId: "room:r1",
+        category: "GRADUS_MESSAGE",
+        collapseId: "msg:1",
+      },
+      priority: "high",
+    });
+  });
+  it("a silent poke carries no title, body or category and goes at normal priority", () => {
+    expect(
+      fcmPayload(
+        { type: "entitlement", route: "settings/plan", silent: true, collapseId: "e:u1" },
+        "u1",
+      ),
+    ).toEqual({
+      data: { type: "entitlement", route: "settings/plan", v: "1", uid: "u1", silent: "1" },
+      priority: "normal",
+    });
+  });
+  it("a lesson reminder carries uid but no category; every value is a string", () => {
+    const { data } = fcmPayload(
+      {
+        type: "lesson_reminder",
+        route: "coach/roster",
+        title: "Lesson in 30 minutes",
+        body: "Greta · Main Rink",
+      },
+      "u2",
+    );
+    expect(data.category).toBeUndefined();
+    expect(data.uid).toBe("u2");
+    expect(Object.values(data).every((v) => typeof v === "string")).toBe(true);
+  });
+});
+
+describe("notifyUsers fans out to iOS and Android", () => {
+  const tables = () => ({
+    device_tokens: [
+      { user_id: "u1", token: "ios-u1", platform: "ios" },
+      { user_id: "u1", token: "android-u1", platform: "android" },
+      { user_id: "u2", token: "android-u2", platform: "android" },
+    ],
+  });
+  it("sends APNs to iOS tokens and FCM to Android tokens, each named to its recipient", async () => {
+    const { admin } = fakeAdmin(tables());
+    const apns = sendSpy(() => ({ ok: true, apnsId: null }));
+    const fcm = fcmSpy();
+    const report = await notifyUsers(admin, ["u1", "u2"], roomMessagePush("r1", "Coach", "Hi"), {
+      config,
+      send: apns.send,
+      fcmConfig,
+      sendFcm: fcm.sendFcm,
+    });
+    expect(report).toMatchObject({ recipients: 2, tokens: 3, sent: 3, failed: 0, pruned: 0 });
+    expect(apns.sent.map((r) => r.token)).toEqual(["ios-u1"]);
+    expect(fcm.sent.map((r) => [r.token, r.data.uid, r.priority])).toEqual([
+      ["android-u1", "u1", "high"],
+      ["android-u2", "u2", "high"],
+    ]);
+    expect(fcm.sent[0].data.category).toBe("GRADUS_MESSAGE");
+    expect(fcm.sent[0].ttlSeconds).toBe(24 * 60 * 60);
+  });
+  it("skips Android tokens while FCM is not configured, and iOS tokens while APNs is not", async () => {
+    const onlyApns = fakeAdmin(tables());
+    const apns = sendSpy(() => ({ ok: true, apnsId: null }));
+    const a = await notifyUsers(onlyApns.admin, ["u1", "u2"], roomMessagePush("r1", "C", "b"), {
+      config,
+      send: apns.send,
+      fcmConfig: null,
+    });
+    expect(a).toMatchObject({ tokens: 1, sent: 1 });
+    const onlyFcm = fakeAdmin(tables());
+    const fcm = fcmSpy();
+    const f = await notifyUsers(onlyFcm.admin, ["u1", "u2"], roomMessagePush("r1", "C", "b"), {
+      config: null,
+      fcmConfig,
+      sendFcm: fcm.sendFcm,
+    });
+    expect(f).toMatchObject({ tokens: 2, sent: 2 });
+    const neither = await notifyUsers(
+      fakeAdmin(tables()).admin,
+      ["u1"],
+      roomMessagePush("r1", "C", "b"),
+      {
+        config: null,
+        fcmConfig: null,
+      },
+    );
+    expect(neither.skipped).toBe("no_config");
+  });
+  it("prunes a token FCM reports UNREGISTERED and keeps one that failed transiently", async () => {
+    const { admin, deleted } = fakeAdmin(tables());
+    const fcm = fcmSpy((req) =>
+      req.token === "android-u2"
+        ? { ok: false, status: 404, reason: "UNREGISTERED", dead: true }
+        : { ok: false, status: 503, reason: "UNAVAILABLE", dead: false },
+    );
+    const report = await notifyUsers(admin, ["u1", "u2"], roomMessagePush("r1", "C", "b"), {
+      config: null,
+      fcmConfig,
+      sendFcm: fcm.sendFcm,
+    });
+    expect(report).toMatchObject({ sent: 0, failed: 2, pruned: 1 });
+    expect(deleted).toEqual([{ table: "device_tokens", col: "token", vals: ["android-u2"] }]);
+  });
+  it("notifyMany reaches Android tokens too", async () => {
+    const { admin } = fakeAdmin(tables());
+    const fcm = fcmSpy();
+    const report = await notifyMany(
+      admin,
+      [
+        {
+          userIds: ["u2"],
+          message: { type: "plan_assigned", route: "plans/p1", title: "New plan", body: "Go" },
+        },
+      ],
+      { config: null, fcmConfig, sendFcm: fcm.sendFcm },
+    );
+    expect(report).toMatchObject({ tokens: 1, sent: 1 });
+    expect(fcm.sent[0].data).toMatchObject({ type: "plan_assigned", route: "plans/p1", uid: "u2" });
   });
 });

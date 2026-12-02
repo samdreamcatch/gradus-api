@@ -18,6 +18,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import {
+  adminImportPlayRevocations,
   adminListPausedAthletes,
   adminRestorePausedAthlete,
   type PausedAthleteDTO,
@@ -59,11 +60,14 @@ function PausedAthletesPage() {
         <h1 className="font-display text-3xl">Paused athletes</h1>
         <p className="text-text-secondary max-w-prose">
           Athletes paused because a parent withdrew consent through Apple (App Store{" "}
-          <code>RESCIND_CONSENT</code>). Apple never tells us when consent comes back, so restore an
-          athlete only when their family asks through support@gradussports.com and you have
-          confirmed it is their parent. Related: PRD §12 #29.
+          <code>RESCIND_CONSENT</code>) or through Google Play (a revoked approval, imported below).
+          Neither store tells us when consent comes back, so restore an athlete only when their
+          family asks through support@gradussports.com and you have confirmed it is their parent.
+          Related: PRD §12 #29; Android PRD §6.13 B4.
         </p>
       </header>
+
+      <PlayRevocationsImport />
 
       <section className="space-y-4">
         {list.isLoading ? (
@@ -86,6 +90,51 @@ function PausedAthletesPage() {
   );
 }
 
+/**
+ * Play Console → Policy → App content → Revoked approvals export (Android PRD
+ * §6.13 B4). Play keeps revoked installs for 90 days and has no push channel,
+ * so the CSV is uploaded here at least weekly. Re-uploading is harmless.
+ */
+function PlayRevocationsImport() {
+  const qc = useQueryClient();
+  const importFn = useServerFn(adminImportPlayRevocations);
+  const [csv, setCsv] = useState("");
+  const run = useMutation({
+    mutationFn: () => importFn({ data: { csv } }),
+    onSuccess: (r) => {
+      toast.success(
+        `Imported ${r.applied} new revocation${r.applied === 1 ? "" : "s"} (${r.skipped} already known` +
+          `${r.malformed ? `, ${r.malformed} unreadable` : ""}); ${r.paused} athlete${r.paused === 1 ? "" : "s"} paused.`,
+      );
+      setCsv("");
+      void qc.invalidateQueries({ queryKey: ["admin-paused-athletes"] });
+    },
+    onError: (e) => toast.error((e as Error).message),
+  });
+  return (
+    <section className="space-y-3 rounded-xl border border-divider bg-card p-4">
+      <h2 className="font-display text-xl">Play revocations</h2>
+      <p className="text-sm text-text-secondary max-w-prose">
+        Paste Play Console&rsquo;s revoked-approvals export (one install id and its revocation time
+        per row; a header row is read by name). Every athlete whose Android app reported one of
+        these installs is paused and their family and coaches are told, exactly as for an Apple
+        withdrawal. Installs nobody has reported yet are remembered and pause whoever reports them
+        later. Upload at least weekly: Play keeps revoked installs for 90 days.
+      </p>
+      <Textarea
+        value={csv}
+        onChange={(e) => setCsv(e.target.value)}
+        rows={5}
+        placeholder={"installId,revokedAt\nabc123,2026-11-20T14:05:00Z"}
+        className="font-mono text-xs"
+      />
+      <Button size="sm" disabled={!csv.trim() || run.isPending} onClick={() => run.mutate()}>
+        {run.isPending ? "Importing…" : "Import revocations"}
+      </Button>
+    </section>
+  );
+}
+
 function PausedRow({ row, onRestore }: { row: PausedAthleteDTO; onRestore: () => void }) {
   const name = fullName(row.firstName, row.lastName);
   return (
@@ -104,6 +153,13 @@ function PausedRow({ row, onRestore }: { row: PausedAthleteDTO; onRestore: () =>
             <span className="font-medium">{name}</span>
           )}
           <Tag tone="muted">Paused {formatDate(row.pausedAt)}</Tag>
+          <Tag tone="muted">
+            {row.pausedVia === "google_play"
+              ? "Google Play"
+              : row.pausedVia === "app_store"
+                ? "Apple"
+                : "Support"}
+          </Tag>
           {withdrawnAgain(row) ? (
             <Tag tone="accent">Withdrawn again {formatDate(row.latestWithdrawalAt)}</Tag>
           ) : null}

@@ -190,3 +190,27 @@ describe("athleteCanConnectCoach", () => {
     ).toBe(false);
   });
 });
+
+import { athleteNeedsGuardianEmail } from "./adult-athlete.server";
+
+describe("athleteNeedsGuardianEmail (Android K8, §7.7.15)", () => {
+  const minor = new Date(Date.now() - 15 * 365.25 * 24 * 3600 * 1000).toISOString().slice(0, 10);
+  const adult = new Date(Date.now() - 30 * 365.25 * 24 * 3600 * 1000).toISOString().slice(0, 10);
+  it("is true only for a minor with no guardian email and no parent account", () => {
+    expect(
+      athleteNeedsGuardianEmail({ birthdate: minor, guardian_email: null, parent_id: null }),
+    ).toBe(true);
+    expect(
+      athleteNeedsGuardianEmail({ birthdate: minor, guardian_email: "p@x.test", parent_id: null }),
+    ).toBe(false);
+    expect(
+      athleteNeedsGuardianEmail({ birthdate: minor, guardian_email: null, parent_id: "parent-1" }),
+    ).toBe(false);
+    expect(
+      athleteNeedsGuardianEmail({ birthdate: adult, guardian_email: null, parent_id: null }),
+    ).toBe(false);
+    expect(
+      athleteNeedsGuardianEmail({ birthdate: null, guardian_email: null, parent_id: null }),
+    ).toBe(false);
+  });
+});
