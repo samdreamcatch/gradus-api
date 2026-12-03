@@ -1,60 +1,128 @@
 import { useState } from "react";
-import { createFileRoute, Link } from "@tanstack/react-router";
-import { CheckCircle2, ChevronRight, Share, Star, UserRound } from "lucide-react";
+import { createFileRoute, Link, notFound } from "@tanstack/react-router";
+import { z } from "zod";
+import { CheckCircle2, Share, Star, UserRound } from "lucide-react";
+import { SPORTS } from "@/lib/coach-sports";
+import type { MarketplaceCoachDTO, MarketplacePlanDTO } from "@/lib/marketplace-plans.server";
+import { getPublicCoachProfile } from "@/lib/public-coach-profile.functions";
 
+const SITE_ORIGIN = "https://gradus.training";
+
+/**
+ * A coach's public page, `/coaches/profile?coachId=<id>`: the link the app's coach profile
+ * shares and copies. Anyone can open it, signed in or not. Only coaches the marketplace
+ * lists have one; any other id is "not found".
+ */
 export const Route = createFileRoute("/coaches/profile")({
+  validateSearch: z.object({ coachId: z.string().optional() }),
+  loaderDeps: ({ search }) => ({ coachId: search.coachId }),
+  loader: async ({ deps }) => {
+    if (!deps.coachId) throw notFound();
+    const profile = await getPublicCoachProfile({ data: { coachId: deps.coachId } });
+    if (!profile) throw notFound();
+    return profile;
+  },
+  head: ({ loaderData }) => {
+    const profile = loaderData as MarketplaceCoachDTO | undefined;
+    if (!profile) {
+      return {
+        meta: [{ title: "Coach not found | Gradus" }, { name: "robots", content: "noindex" }],
+      };
+    }
+    const name = coachName(profile);
+    const sports = profile.coach.sports.map(sportName).join(" & ");
+    const title = `${name}${sports ? ` — ${sports} Coach` : ""} | Gradus`;
+    const description = `Explore ${name}'s training plans on Gradus.`;
+    return {
+      meta: [
+        { title },
+        { name: "description", content: description },
+        { property: "og:title", content: title },
+        { property: "og:description", content: description },
+        { property: "og:type", content: "profile" },
+        {
+          property: "og:url",
+          content: `${SITE_ORIGIN}/coaches/profile?coachId=${encodeURIComponent(profile.coach.id)}`,
+        },
+        { name: "twitter:card", content: "summary" },
+        { name: "twitter:title", content: title },
+        { name: "twitter:description", content: description },
+      ],
+    };
+  },
   component: PublicCoachProfile,
-  head: () => ({
-    meta: [
-      { title: "Maya Chen — Figure Skating Coach | Gradus" },
-      { name: "description", content: "Explore Maya Chen's skating plans on Gradus." },
-    ],
-  }),
+  notFoundComponent: () => (
+    <div className="mx-auto max-w-2xl px-4 py-16 text-center">
+      <h1 className="font-display text-2xl font-black">Coach not found</h1>
+      <p className="mt-2 text-sm text-text-secondary">
+        This coach isn't on the Gradus marketplace right now.
+      </p>
+      <Link to="/" className="mt-6 inline-block text-sm font-bold text-accent-ink underline">
+        Go to Gradus
+      </Link>
+    </div>
+  ),
 });
 
-const plans = [
-  {
-    title: "Edge Control Foundations",
-    category: "Basic Skills",
-    price: "$24.99",
-    rating: 24,
-    type: "plan" as const,
-  },
-  {
-    title: "Spiral Sequence Basics",
-    category: "Basic Skills – Pre-Juvenile",
-    price: "$14.99",
-    badge: "New",
-    type: "plan" as const,
-  },
-  {
-    title: "Build a Consistent Axel",
-    category: "Intermediate",
-    price: "$34.99",
-    rating: 17,
-    badge: "With Renata Pruitt",
-    type: "program" as const,
-  },
-  {
-    title: "Off-Ice Jump Strength",
-    category: "Strength & Conditioning · All levels",
-    price: "$19.99",
-    badge: "New",
-    type: "plan" as const,
-    strength: true,
-  },
-];
+function coachName(profile: MarketplaceCoachDTO): string {
+  return [profile.coach.firstName, profile.coach.lastName].filter(Boolean).join(" ") || "Coach";
+}
+
+function sportName(key: string): string {
+  return SPORTS.find((s) => s.key === key)?.label ?? key.replace(/_/g, " ");
+}
+
+function levelName(sport: string | null, key: string | null): string | null {
+  if (!key) return null;
+  const levels = SPORTS.find((s) => s.key === sport)?.levels ?? SPORTS.flatMap((s) => s.levels);
+  return levels.find((l) => l.key === key)?.label ?? key.replace(/_/g, " ");
+}
+
+/** "Figure Skating · Basic 1 – Basic 4" */
+function planCategory(plan: MarketplacePlanDTO): string {
+  const from = levelName(plan.sport, plan.selectedLevel);
+  const to = levelName(plan.sport, plan.selectedLevelTo);
+  const level = from && to && to !== from ? `${from} – ${to}` : from;
+  return (
+    [plan.sport ? sportName(plan.sport) : null, level].filter(Boolean).join(" · ") || "All levels"
+  );
+}
+
+function priceLabel(price: number): string {
+  return price > 0 ? `$${price.toFixed(2)}` : "Free";
+}
+
+/** "New" for a listing made in the last 30 days. */
+function isNew(plan: MarketplacePlanDTO): boolean {
+  return Date.now() - new Date(plan.createdAt).getTime() < 30 * 24 * 60 * 60 * 1000;
+}
 
 function PublicCoachProfile() {
-  const [filter, setFilter] = useState<"basic" | "all">("all");
+  const profile = Route.useLoaderData();
+  const { coach } = profile;
+  const name = coachName(profile);
+  const [filter, setFilter] = useState<string>("all");
   const visiblePlans =
-    filter === "basic" ? plans.filter((plan) => plan.category.startsWith("Basic Skills")) : plans;
+    filter === "all" ? profile.plans : profile.plans.filter((plan) => plan.sport === filter);
+  // Filter chips by the sports their plans are for (a coach may sell outside their own sports).
+  const planSports = Array.from(
+    new Set(profile.plans.map((plan) => plan.sport).filter((sport): sport is string => !!sport)),
+  );
+  const since = coach.onboardedAt ? new Date(coach.onboardedAt).getFullYear() : null;
+  // The coach's own reviews, as the app's coach profile shows them.
+  const reviews = profile.coachRating;
+  const filledStars = reviews.count > 0 ? Math.round(reviews.average ?? 0) : 0;
 
   async function shareProfile() {
-    if (navigator.share) {
-      await navigator.share({ title: "Maya Chen on Gradus", url: window.location.href });
-    } else if (navigator.clipboard) {
-      await navigator.clipboard.writeText(window.location.href);
+    const url = window.location.href;
+    try {
+      if (navigator.share) {
+        await navigator.share({ title: `${name} on Gradus`, url });
+      } else if (navigator.clipboard) {
+        await navigator.clipboard.writeText(url);
+      }
+    } catch {
+      // Share sheet dismissed.
     }
   }
 
@@ -78,135 +146,183 @@ function PublicCoachProfile() {
         </header>
 
         <section className="relative sm:px-2">
-          <div
-            className="float-right ml-5 grid size-[76px] place-items-center rounded-full bg-[#b7cfda] text-[#91a9ba] sm:size-24"
-            aria-label="Coach profile placeholder"
-          >
-            <UserRound className="size-[58px] sm:size-[74px]" strokeWidth={1.4} />
-          </div>
+          {coach.photoUrl ? (
+            <img
+              src={coach.photoUrl}
+              alt={name}
+              className="float-right ml-5 size-[76px] rounded-full object-cover sm:size-24"
+            />
+          ) : (
+            <div
+              className="float-right ml-5 grid size-[76px] place-items-center rounded-full bg-[#b7cfda] text-[#91a9ba] sm:size-24"
+              aria-hidden="true"
+            >
+              <UserRound className="size-[58px] sm:size-[74px]" strokeWidth={1.4} />
+            </div>
+          )}
           <h1 className="m-0 font-display text-[48px] font-bold leading-[.98] tracking-[-.035em] sm:text-[clamp(44px,7vw,72px)]">
-            <span className="bg-[linear-gradient(transparent_73%,#c8e51d_73%)]">Maya Chen</span>
+            <span className="bg-[linear-gradient(transparent_73%,#c8e51d_73%)]">{name}</span>
           </h1>
-          <p className="mb-[22px] mt-2 text-base text-[#4e6078] sm:mb-6 sm:text-lg">
-            Portland, OR · on Gradus since 2022
-          </p>
-          <div className="mb-5 flex flex-wrap gap-[7px] sm:mb-[22px] sm:gap-2">
-            <span className="inline-flex items-center gap-1.5 rounded-full border-[1.5px] border-[#657617] px-3 py-[7px] text-sm font-bold text-[#566911] sm:px-[14px] sm:py-2 sm:text-[15px]">
-              <CheckCircle2 size={19} /> Verified
-            </span>
-            <span className="rounded-full bg-[#a6c6d8]/50 px-3 py-[7px] text-sm font-bold sm:px-[14px] sm:py-2 sm:text-[15px]">
-              Figure Skating
-            </span>
-            <span className="rounded-full bg-[#a6c6d8]/50 px-3 py-[7px] text-sm font-bold sm:px-[14px] sm:py-2 sm:text-[15px]">
-              Strength &amp; Conditioning
-            </span>
+          {since ? (
+            <p className="mb-[22px] mt-2 text-base text-[#4e6078] sm:mb-6 sm:text-lg">
+              On Gradus since {since}
+            </p>
+          ) : (
+            <div className="mb-[22px] sm:mb-6" />
+          )}
+          <div className="clear-both mb-5 flex flex-wrap gap-[7px] sm:mb-[22px] sm:gap-2">
+            {coach.verified ? (
+              <span className="inline-flex items-center gap-1.5 rounded-full border-[1.5px] border-[#657617] px-3 py-[7px] text-sm font-bold text-[#566911] sm:px-[14px] sm:py-2 sm:text-[15px]">
+                <CheckCircle2 size={19} /> Verified
+              </span>
+            ) : null}
+            {coach.sports.map((sport) => (
+              <span
+                key={sport}
+                className="rounded-full bg-[#a6c6d8]/50 px-3 py-[7px] text-sm font-bold sm:px-[14px] sm:py-2 sm:text-[15px]"
+              >
+                {sportName(sport)}
+              </span>
+            ))}
           </div>
-          <p className="clear-both mb-[22px] max-w-[750px] text-[17px] leading-[1.52] sm:mb-6 sm:text-[19px] sm:leading-relaxed">
-            Former national competitor helping skaters build strong fundamentals, confident jumps and
-            training habits that last.
-          </p>
-          <button
-            className="flex h-[76px] w-full cursor-pointer items-center gap-2 rounded-[26px] border-0 bg-[#f9fcf9]/75 px-4 text-left text-[#132c50] sm:h-[82px] sm:gap-[10px] sm:rounded-[28px] sm:px-[22px]"
-            type="button"
-            aria-label="Read 41 reviews"
-          >
-            <span className="mr-1 flex gap-[3px] sm:gap-[5px]">
+          <div className="flex h-[76px] w-full items-center gap-2 rounded-[26px] bg-[#f9fcf9]/75 px-4 text-[#132c50] sm:h-[82px] sm:gap-[10px] sm:rounded-[28px] sm:px-[22px]">
+            <span className="mr-1 flex gap-[3px] sm:gap-[5px]" aria-hidden="true">
               {[1, 2, 3, 4, 5].map((star) => (
-                <Star key={star} className="size-[23px] sm:size-[27px]" fill="currentColor" />
+                <Star
+                  key={star}
+                  className="size-[23px] sm:size-[27px]"
+                  fill={star <= filledStars ? "currentColor" : "none"}
+                />
               ))}
             </span>
-            <strong className="font-display text-[29px] font-bold sm:text-[32px]">4.8</strong>
-            <span className="text-[15px] text-[#4e6078] sm:text-base">41 reviews</span>
-            <ChevronRight className="ml-auto size-6" />
-          </button>
+            {reviews.count > 0 && reviews.average !== null ? (
+              <>
+                <strong className="font-display text-[29px] font-bold sm:text-[32px]">
+                  {reviews.average.toFixed(1)}
+                </strong>
+                <span className="text-[15px] text-[#4e6078] sm:text-base">
+                  {reviews.count} {reviews.count === 1 ? "review" : "reviews"}
+                </span>
+              </>
+            ) : (
+              <span className="text-[15px] text-[#4e6078] sm:text-base">No reviews yet</span>
+            )}
+          </div>
         </section>
 
         <section className="mt-[30px] sm:mt-8 sm:px-2">
           <p className="mb-[14px] text-xs font-extrabold uppercase tracking-[.16em] text-[#506078]">
             Plans
           </p>
-          <div className="mb-4 flex gap-2.5">
-            <button
-              onClick={() => setFilter("basic")}
-              aria-pressed={filter === "basic"}
-              className={`cursor-pointer rounded-full border-[1.5px] px-[18px] py-2.5 text-base text-[#1c3556] ${filter === "basic" ? "border-[#6f8214] bg-[#c8e51d] font-bold" : "border-[#9cb1be] bg-transparent"}`}
-            >
-              Basic Skills
-            </button>
-            <button
-              onClick={() => setFilter("all")}
-              aria-pressed={filter === "all"}
-              className={`cursor-pointer rounded-full border-[1.5px] px-[18px] py-2.5 text-base text-[#1c3556] ${filter === "all" ? "border-[#6f8214] bg-[#c8e51d] font-bold" : "border-[#9cb1be] bg-transparent"}`}
-            >
-              All plans
-            </button>
-          </div>
-          <div className="grid grid-cols-1 gap-3.5 sm:gap-4">
-            {visiblePlans.map((plan) => (
-              <article
-                className="overflow-hidden rounded-[28px] bg-[#f9fbf7]/80 shadow-[0_12px_32px_rgba(54,83,85,0.08)]"
-                key={plan.title}
-              >
-                <div
-                  className={`relative h-[122px] sm:h-[132px] ${plan.strength ? "bg-gradient-to-br from-[#ebf0d2] to-[#dce8c6]" : "bg-gradient-to-br from-[#dceef5] to-[#cce4ef]"}`}
+          {planSports.length > 1 ? (
+            <div className="mb-4 flex flex-wrap gap-2.5">
+              {[...planSports, "all"].map((key) => (
+                <button
+                  key={key}
+                  onClick={() => setFilter(key)}
+                  aria-pressed={filter === key}
+                  className={`cursor-pointer rounded-full border-[1.5px] px-[18px] py-2.5 text-base text-[#1c3556] ${filter === key ? "border-[#6f8214] bg-[#c8e51d] font-bold" : "border-[#9cb1be] bg-transparent"}`}
                 >
-                  <div className="absolute left-3.5 top-3 z-10 flex gap-[7px]">
-                    <span className="whitespace-nowrap rounded-full bg-white px-[11px] py-[5px] text-[13px] font-bold">
-                      {plan.type === "program" ? "Program · 6 lessons" : "Plan"}
-                    </span>
-                    {plan.badge ? (
-                      <span className="whitespace-nowrap rounded-full bg-white px-[11px] py-[5px] text-[13px] font-bold">
-                        {plan.badge}
-                      </span>
-                    ) : null}
-                  </div>
-                  <svg
-                    className="absolute inset-0 size-full"
-                    viewBox="0 0 420 130"
-                    preserveAspectRatio="none"
-                    aria-hidden="true"
-                  >
-                    {plan.strength ? (
-                      <g fill="none" stroke="#9aa696" strokeLinecap="round" strokeWidth="2.5">
-                        <path d="M90 22v82M150 12v92M210 18v86M270 8v96M330 20v84" />
-                      </g>
-                    ) : (
-                      <g fill="none" stroke="#819cb0" strokeWidth="2.5">
-                        <ellipse cx="137" cy="56" rx="78" ry="35" />
-                        <ellipse cx="283" cy="56" rx="78" ry="35" />
-                      </g>
-                    )}
-                    <path
-                      d="M0 105 C90 83 155 112 235 100 S355 77 420 87"
-                      fill="none"
-                      stroke="#c8e51d"
-                      strokeWidth="7"
-                    />
-                  </svg>
-                </div>
-                <div className="px-[18px] pb-3.5 pt-4">
-                  <h2 className="mb-[5px] font-display text-[25px] font-bold leading-[1.08] sm:text-[26px]">
-                    {plan.title}
-                  </h2>
-                  <p className="m-0 text-[15px] text-[#506078]">{plan.category}</p>
-                  <div className="mt-1 flex items-center justify-between gap-2">
-                    {plan.rating ? (
-                      <span className="text-[17px] tracking-[1px]">
-                        ★★★★★ <span className="text-sm tracking-normal text-[#506078]">({plan.rating})</span>
-                      </span>
-                    ) : (
-                      <span />
-                    )}
-                    <strong className="whitespace-nowrap font-display text-[30px] font-bold sm:text-[31px]">
-                      {plan.price}
-                    </strong>
-                  </div>
-                </div>
-              </article>
-            ))}
-          </div>
+                  {key === "all" ? "All plans" : sportName(key)}
+                </button>
+              ))}
+            </div>
+          ) : null}
+          {visiblePlans.length === 0 ? (
+            <p className="rounded-[28px] bg-[#f9fbf7]/80 px-[18px] py-6 text-center text-[15px] text-[#506078]">
+              No plans on the marketplace yet.
+            </p>
+          ) : (
+            <div className="grid grid-cols-1 gap-3.5 sm:gap-4">
+              {visiblePlans.map((plan) => (
+                <PlanCard key={plan.id} plan={plan} />
+              ))}
+            </div>
+          )}
         </section>
       </div>
     </main>
+  );
+}
+
+function PlanCard({ plan }: { plan: MarketplacePlanDTO }) {
+  const strength = plan.sport === "strength_conditioning";
+  const cover = plan.media?.startsWith("http") ? plan.media : null;
+  const filledStars = plan.rating.count > 0 ? Math.round(plan.rating.average ?? 0) : 0;
+  const card = (
+    <article className="overflow-hidden rounded-[28px] bg-[#f9fbf7]/80 shadow-[0_12px_32px_rgba(54,83,85,0.08)]">
+      <div
+        className={`relative h-[122px] sm:h-[132px] ${strength ? "bg-gradient-to-br from-[#ebf0d2] to-[#dce8c6]" : "bg-gradient-to-br from-[#dceef5] to-[#cce4ef]"}`}
+      >
+        <div className="absolute left-3.5 top-3 z-10 flex gap-[7px]">
+          <span className="whitespace-nowrap rounded-full bg-white px-[11px] py-[5px] text-[13px] font-bold">
+            {plan.productType === "program"
+              ? `Program${plan.lessonCount ? ` · ${plan.lessonCount} lessons` : ""}`
+              : "Plan"}
+          </span>
+          {isNew(plan) ? (
+            <span className="whitespace-nowrap rounded-full bg-white px-[11px] py-[5px] text-[13px] font-bold">
+              New
+            </span>
+          ) : null}
+        </div>
+        {cover ? (
+          <img src={cover} alt="" className="absolute inset-0 size-full object-cover" />
+        ) : (
+          <svg
+            className="absolute inset-0 size-full"
+            viewBox="0 0 420 130"
+            preserveAspectRatio="none"
+            aria-hidden="true"
+          >
+            {strength ? (
+              <g fill="none" stroke="#9aa696" strokeLinecap="round" strokeWidth="2.5">
+                <path d="M90 22v82M150 12v92M210 18v86M270 8v96M330 20v84" />
+              </g>
+            ) : (
+              <g fill="none" stroke="#819cb0" strokeWidth="2.5">
+                <ellipse cx="137" cy="56" rx="78" ry="35" />
+                <ellipse cx="283" cy="56" rx="78" ry="35" />
+              </g>
+            )}
+            <path
+              d="M0 105 C90 83 155 112 235 100 S355 77 420 87"
+              fill="none"
+              stroke="#c8e51d"
+              strokeWidth="7"
+            />
+          </svg>
+        )}
+      </div>
+      <div className="px-[18px] pb-3.5 pt-4">
+        <h2 className="mb-[5px] font-display text-[25px] font-bold leading-[1.08] sm:text-[26px]">
+          {plan.title}
+        </h2>
+        <p className="m-0 text-[15px] text-[#506078]">{planCategory(plan)}</p>
+        <div className="mt-1 flex items-center justify-between gap-2">
+          <span className="flex items-center gap-[2px]" aria-label={`${plan.rating.count} ratings`}>
+            {[1, 2, 3, 4, 5].map((star) => (
+              <Star
+                key={star}
+                className="size-4"
+                fill={star <= filledStars ? "currentColor" : "none"}
+              />
+            ))}
+            <span className="ml-1 text-sm text-[#506078]">({plan.rating.count})</span>
+          </span>
+          <strong className="whitespace-nowrap font-display text-[30px] font-bold sm:text-[31px]">
+            {priceLabel(plan.price)}
+          </strong>
+        </div>
+      </div>
+    </article>
+  );
+  // Each plan opens its own public page (`/p/<token>`) when it has one.
+  return plan.shareToken ? (
+    <Link to="/p/$token" params={{ token: plan.shareToken }} className="block">
+      {card}
+    </Link>
+  ) : (
+    card
   );
 }
