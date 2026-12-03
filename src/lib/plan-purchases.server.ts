@@ -308,17 +308,19 @@ async function listingForSale(admin: Admin, planId: string): Promise<ListingForS
   const { data, error } = await untyped(admin)
     .from("plans")
     .select(
-      "id, title, description, price, status, coach:coach_profiles!inner(id, user_id, subscription_tier, organization_id, stripe_connect_account_id, stripe_connect_charges_enabled, stripe_connect_payouts_enabled)",
+      "id, title, description, price, status, listed, athlete_id, coach:coach_profiles!inner(id, user_id, subscription_tier, organization_id, stripe_connect_account_id, stripe_connect_charges_enabled, stripe_connect_payouts_enabled)",
     )
     .eq("id", planId)
     .maybeSingle();
   if (error) dbError(error);
-  const plan = data as ListingForSale | null;
-  // Only what the marketplace lists can be bought: active, by a Coach Pro coach outside a
-  // club, who isn't suspended.
+  const plan = data as (ListingForSale & { listed?: boolean; athlete_id?: string | null }) | null;
+  // Only what the marketplace lists can be bought: active, "Publish in marketplace" on, no
+  // athlete of its own, by a Coach Pro coach outside a club, who isn't suspended.
   if (
     !plan ||
     plan.status !== "active" ||
+    plan.listed === false ||
+    !!plan.athlete_id ||
     plan.coach.subscription_tier !== "coach_pro" ||
     plan.coach.organization_id !== null ||
     (await isSellerSuspended(admin, plan.coach.id))

@@ -9125,6 +9125,9 @@
                     ],
                     "minimum": 1,
                     "maximum": 100
+                  },
+                  "listed": {
+                    "type": "boolean"
                   }
                 }
               }
@@ -9489,6 +9492,9 @@
                         "null"
                       ]
                     },
+                    "listed": {
+                      "type": "boolean"
+                    },
                     "sharedCount": {
                       "type": "integer"
                     },
@@ -9791,6 +9797,9 @@
                     ],
                     "minimum": 1,
                     "maximum": 100
+                  },
+                  "listed": {
+                    "type": "boolean"
                   }
                 },
                 "required": [
@@ -9961,6 +9970,9 @@
                     ],
                     "minimum": 1,
                     "maximum": 100
+                  },
+                  "listed": {
+                    "type": "boolean"
                   }
                 }
               }

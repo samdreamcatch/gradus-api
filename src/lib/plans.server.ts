@@ -684,6 +684,8 @@ const marketplaceDetailInputs = {
   sessionsPerWeek: planSessionsPerWeekInput.nullable().optional(),
   /** Lessons in a Program (1-100); null clears it. */
   lessonCount: planLessonCountInput.nullable().optional(),
+  /** "Publish in marketplace": false keeps an active plan off the marketplace. */
+  listed: z.boolean().optional(),
 };
 
 export const savePlanInput = z.object({

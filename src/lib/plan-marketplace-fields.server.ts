@@ -171,7 +171,8 @@ export async function assertPlanMediaVideoOwned(
     throw new ApiError({
       code: "unprocessable",
       status: 422,
-      message: "mediaVideo must be the URL of an MP4 or MOV uploaded to one of your plans in plan-media.",
+      message:
+        "mediaVideo must be the URL of an MP4 or MOV uploaded to one of your plans in plan-media.",
     });
   }
   await assertPlanMediaOwned(supabase, coachId, url);
@@ -223,6 +224,8 @@ export type PlanMarketplaceFields = {
   weeks: number | null;
   sessionsPerWeek: number | null;
   lessonCount: number | null;
+  /** "Publish in marketplace": off keeps an active plan off the marketplace. */
+  listed: boolean;
 };
 
 /** The fields a request may write; an absent one stays as it is. */
@@ -241,6 +244,8 @@ export type PlanMarketplaceInput = {
   weeks?: number | null;
   sessionsPerWeek?: number | null;
   lessonCount?: number | null;
+  /** "Publish in marketplace" (migration 20261202120000_plans_listed). */
+  listed?: boolean;
 };
 
 /** A plan's marketplace fields, or null when the caller can't read the plan. */
@@ -251,7 +256,7 @@ export async function getPlanMarketplaceFields(
   const { data, error } = await untyped(supabase)
     .from("plans")
     .select(
-      "price, media, media_video, product_type, sport, selected_level, selected_level_to, description, weeks, sessions_per_week, lesson_count",
+      "price, media, media_video, product_type, sport, selected_level, selected_level_to, description, weeks, sessions_per_week, lesson_count, listed",
     )
     .eq("id", planId)
     .maybeSingle();
@@ -270,6 +275,8 @@ export async function getPlanMarketplaceFields(
     weeks: data.weeks ?? null,
     sessionsPerWeek: data.sessions_per_week ?? null,
     lessonCount: data.lesson_count ?? null,
+    // Before the migration the column is absent: everything was listed.
+    listed: data.listed !== false,
   };
 }
 
@@ -300,6 +307,7 @@ export async function setPlanMarketplaceFields(
     ...(input.weeks !== undefined ? { weeks: input.weeks } : {}),
     ...(input.sessionsPerWeek !== undefined ? { sessions_per_week: input.sessionsPerWeek } : {}),
     ...(input.lessonCount !== undefined ? { lesson_count: input.lessonCount } : {}),
+    ...(input.listed !== undefined ? { listed: input.listed } : {}),
   };
   if (Object.keys(columns).length === 0) return;
   const { error } = await untyped(supabase).from("plans").update(columns).eq("id", planId);
@@ -342,5 +350,6 @@ export function marketplaceFieldsForCopy(
         : (source?.sessionsPerWeek ?? undefined),
     lessonCount:
       sent.lessonCount !== undefined ? sent.lessonCount : (source?.lessonCount ?? undefined),
+    listed: sent.listed ?? source?.listed,
   };
 }
