@@ -29,7 +29,8 @@ import { guardianAthleteAccess } from "./team.server";
 
 type Admin = SupabaseClient<Database>;
 
-export type MarketplaceContext = { userId: string; admin: Admin };
+/** `userId` null: a signed-out visitor (the public coach page), who owns and bought nothing. */
+export type MarketplaceContext = { userId: string | null; admin: Admin };
 
 /** A plan's first move: what it is and how to do it, never the rest of the plan. */
 export interface MarketplaceSampleMoveDTO {
@@ -175,8 +176,9 @@ export function allOf(groups: string[]): string | null {
 /** Who the caller is as a coach (their own plans), and the athletes whose plans they already have. */
 async function viewerScope(
   admin: Admin,
-  userId: string,
+  userId: string | null,
 ): Promise<{ coachId: string | null; athleteIds: string[] }> {
+  if (!userId) return { coachId: null, athleteIds: [] };
   const [coachRes, athletesRes, parentRes] = await Promise.all([
     admin.from("coach_profiles").select("id").eq("user_id", userId).maybeSingle(),
     admin.from("athletes").select("id").eq("user_id", userId),
@@ -204,12 +206,12 @@ async function viewerScope(
  */
 async function viewerPurchases(
   admin: Admin,
-  userId: string,
+  userId: string | null,
   athleteIds: string[],
   planIds: string[],
 ): Promise<Map<string, MarketplacePurchaseRef[]>> {
   const out = new Map<string, MarketplacePurchaseRef[]>();
-  if (planIds.length === 0) return out;
+  if (!userId || planIds.length === 0) return out;
   // The generated types don't know plan_purchases yet (20261111120800_plan_purchases).
   const { data, error } = await (admin as unknown as { from: (t: string) => any }) // eslint-disable-line @typescript-eslint/no-explicit-any
     .from("plan_purchases")
@@ -627,7 +629,7 @@ export async function getMarketplaceCoach(
       lastName: coach.last_name,
       verified: isVerifiedCoach(coach, (await verifiedCoachIds(admin, [coach.id])).has(coach.id)),
       photoUrl,
-      isMe: coach.user_id === ctx.userId,
+      isMe: ctx.userId !== null && coach.user_id === ctx.userId,
       onboardedAt: coach.onboarded_at,
       sports: Array.from(new Set(levels.map((l) => l.sport))),
       levels,
