@@ -125,7 +125,6 @@ describe("releaseUnconfirmedEmail: invited accounts and the exact lookup", () =>
     const calls: unknown[] = [];
     const { admin, deleted } = fakeAdmin((name, args) => {
       calls.push([name, args]);
-      if (name === "delete_unconfirmed_auth_user") return { data: true, error: null };
       return {
         data: [{ id: "squatter", email_confirmed_at: null, invited_at: null }],
         error: null,
@@ -137,12 +136,8 @@ describe("releaseUnconfirmedEmail: invited accounts and the exact lookup", () =>
       env: ENV,
     });
     expect(removed).toBe(true);
-    // The guarded database delete removed it, not the admin API.
-    expect(deleted).toEqual([]);
-    expect(calls).toEqual([
-      ["find_auth_user_for_signup", { _email: "victim@example.com" }],
-      ["delete_unconfirmed_auth_user", { _id: "squatter" }],
-    ]);
+    expect(deleted).toEqual(["squatter"]);
+    expect(calls).toEqual([["find_auth_user_for_signup", { _email: "victim@example.com" }]]);
     expect(seen).toEqual([]);
   });
 
@@ -167,17 +162,7 @@ describe("releaseUnconfirmedEmail: invited accounts and the exact lookup", () =>
 });
 
 describe("releaseUnconfirmedEmail: the owner confirms while it runs", () => {
-  it("the guarded delete keeps an account confirmed after the lookup", async () => {
-    const { admin, deleted } = fakeAdmin((name) =>
-      name === "delete_unconfirmed_auth_user"
-        ? { data: false, error: null }
-        : { data: [{ id: "owner", email_confirmed_at: null, invited_at: null }], error: null },
-    );
-    expect(await releaseUnconfirmedEmail(admin, "owner@example.com", { env: ENV })).toBe(false);
-    expect(deleted).toEqual([]);
-  });
-
-  it("before the migration, a re-read right before the delete keeps it", async () => {
+  it("a re-read right before the delete keeps an account confirmed meanwhile", async () => {
     const { admin, deleted } = fakeAdmin(undefined, () => ({
       email_confirmed_at: "2026-12-05T10:00:00Z",
     }));
@@ -197,17 +182,6 @@ describe("releaseUnconfirmedEmail: the owner confirms while it runs", () => {
     });
     expect(removed).toBe(false);
     expect(deleted).toEqual([]);
-  });
-
-  it("a real delete error throws rather than falling back", async () => {
-    const { admin } = fakeAdmin((name) =>
-      name === "delete_unconfirmed_auth_user"
-        ? { data: null, error: { code: "57014", message: "timeout" } }
-        : { data: [{ id: "x", email_confirmed_at: null, invited_at: null }], error: null },
-    );
-    await expect(releaseUnconfirmedEmail(admin, "a@example.com", { env: ENV })).rejects.toThrow(
-      /delete failed/,
-    );
   });
 });
 

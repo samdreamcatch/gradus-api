@@ -1,4 +1,3 @@
--- lovable-cron-fallback-reviewed: The App Store sweep runs once an hour (24 runs/day), the backstop for Apple notifications that never arrive; each run reads at most four bounded 200-row batches with a 40-second budget, so recurring Cloud compute cost is small and has been reviewed.
 -- In-App Purchase (PRD decision #70, §6.8; milestone IAP2).
 --
 -- One row per Apple subscription (its `originalTransactionId`, per
@@ -155,24 +154,8 @@ $$;
 REVOKE ALL ON FUNCTION public.commit_app_store_projection(text, uuid, jsonb, jsonb, jsonb) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.commit_app_store_projection(text, uuid, jsonb, jsonb, jsonb) TO service_role;
 
--- The sweep (src/lib/app-store-sync.server.ts), once an hour at :37.
--- Same shape and credential as 20260927120100_practice_nudges_cron.sql.
--- The earlier draft's 15-minute name is unscheduled too, in case it exists.
-DO $$ BEGIN PERFORM cron.unschedule('app-store-sync-every-15-min'); EXCEPTION WHEN OTHERS THEN NULL; END $$;
-DO $$ BEGIN PERFORM cron.unschedule('app-store-sync-hourly'); EXCEPTION WHEN OTHERS THEN NULL; END $$;
-
-SELECT cron.schedule(
-  'app-store-sync-hourly',
-  '37 * * * *',
-  $$
-  SELECT net.http_post(
-    url := 'https://project--d9b69d11-663e-4423-8783-c75a42c0e56f.lovable.app/api/public/hooks/app-store-sync',
-    headers := jsonb_build_object(
-      'Content-Type', 'application/json',
-      'apikey', (SELECT decrypted_secret FROM vault.decrypted_secrets WHERE name = 'email_queue_service_role_key')
-    ),
-    body := '{}'::jsonb,
-    timeout_milliseconds := 55000
-  );
-  $$
-);
+-- The sweep (src/lib/app-store-sync.server.ts, POST
+-- /api/public/hooks/app-store-sync) is NOT scheduled here. Lovable won't apply
+-- a scheduled job that reads a secret from the vault, and the hook needs the
+-- service role key. It is the hourly backstop for Apple notifications that
+-- never arrive; it gets scheduled another way before purchases are switched on.

@@ -85,11 +85,6 @@ export async function releaseStoreRowsForUser(admin: Admin, userId: string): Pro
 }
 
 export type DeleteAuthUserOptions = {
-  /**
-   * Removes the user in one guarded step when it can: true removed, false
-   * kept (the guard said no), null not available (use the admin API).
-   */
-  guardedDelete?: () => Promise<boolean | null>;
   /** Asked right before the admin API delete; false keeps the user. */
   stillWanted?: () => Promise<boolean>;
 };
@@ -102,7 +97,7 @@ export type DeleteAuthUserOptions = {
  * second pass is logged (the account is gone either way).
  *
  * A caller that must only delete under a condition (an account that is still
- * unconfirmed, say) passes `guardedDelete` and/or `stillWanted`. Returns
+ * unconfirmed, say) passes `stillWanted`. Returns
  * true when the user was removed.
  */
 export async function deleteAuthUser(
@@ -113,16 +108,13 @@ export async function deleteAuthUser(
   // A guarded delete may keep the user, so their rows are only touched once
   // it is gone. (The guarded caller deletes accounts that can't sign in, so
   // they hold no store rows for a writer to race with.)
-  const guarded = Boolean(opts.guardedDelete || opts.stillWanted);
-  if (!guarded) await releaseStoreRowsForUser(admin, userId);
-  let removed = opts.guardedDelete ? await opts.guardedDelete() : null;
-  if (removed === null) {
-    if (opts.stillWanted && !(await opts.stillWanted())) return false;
-    const { error } = await admin.auth.admin.deleteUser(userId);
-    if (error) throw new Error(error.message);
-    removed = true;
+  if (opts.stillWanted) {
+    if (!(await opts.stillWanted())) return false;
+  } else {
+    await releaseStoreRowsForUser(admin, userId);
   }
-  if (!removed) return false;
+  const { error } = await admin.auth.admin.deleteUser(userId);
+  if (error) throw new Error(error.message);
   try {
     await releaseStoreRowsForUser(admin, userId);
   } catch (err) {

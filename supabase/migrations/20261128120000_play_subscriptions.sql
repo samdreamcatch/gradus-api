@@ -1,4 +1,3 @@
--- lovable-cron-fallback-reviewed: The Google Play reconcile job runs once an hour (24 runs/day): it retries refund revokes, acknowledges purchases inside Google's three-day window and backs up missed notifications; each run reads bounded 100-row batches with a 40-second budget, so recurring Cloud compute cost is small and has been reviewed.
 -- Google Play Billing (Android PRD A10 revised 2026-11-27, §6.8 D, E; milestone PB2).
 --
 -- One row per Google Play subscription purchase token. A plan change issues a
@@ -208,26 +207,9 @@ $$;
 REVOKE ALL ON FUNCTION public.commit_store_projection(text, uuid, jsonb, jsonb, jsonb) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.commit_store_projection(text, uuid, jsonb, jsonb, jsonb) TO service_role;
 
--- The reconcile job (src/lib/play-sync.server.ts): refused rows to revoke,
--- acknowledgements owed, replaced tokens to settle, lapsed rows, a daily
--- look at live rows, and the Voided Purchases backstop.
--- Once an hour at :07. Same shape and credential as app-store-sync-hourly.
--- The earlier draft's 15-minute name is unscheduled too, in case it exists.
-DO $$ BEGIN PERFORM cron.unschedule('play-sync-every-15-min'); EXCEPTION WHEN OTHERS THEN NULL; END $$;
-DO $$ BEGIN PERFORM cron.unschedule('play-sync-hourly'); EXCEPTION WHEN OTHERS THEN NULL; END $$;
-
-SELECT cron.schedule(
-  'play-sync-hourly',
-  '7 * * * *',
-  $$
-  SELECT net.http_post(
-    url := 'https://project--d9b69d11-663e-4423-8783-c75a42c0e56f.lovable.app/api/public/hooks/play-sync',
-    headers := jsonb_build_object(
-      'Content-Type', 'application/json',
-      'apikey', (SELECT decrypted_secret FROM vault.decrypted_secrets WHERE name = 'email_queue_service_role_key')
-    ),
-    body := '{}'::jsonb,
-    timeout_milliseconds := 55000
-  );
-  $$
-);
+-- The reconcile job (src/lib/play-sync.server.ts, POST
+-- /api/public/hooks/play-sync) is NOT scheduled here, for the same reason as
+-- the App Store sweep (20261126120000). It retries refund revokes and
+-- acknowledgements and backs up missed notifications, so it must be running
+-- hourly before Google Play billing is switched on: a purchase whose first
+-- acknowledgement fails is refunded by Google after three days.

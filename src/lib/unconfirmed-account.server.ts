@@ -104,24 +104,11 @@ export async function findAuthUserByEmail(
 
 /**
  * The owner can click their link between the lookup and the delete, and a
- * check made earlier would then remove a confirmed account. So the delete
- * re-checks: `delete_unconfirmed_auth_user` (migration 20261204120000) does
- * it inside the DELETE itself. Until Lovable applies it, the account is read
- * again right before the admin API delete, which narrows the gap to one
- * request.
+ * check made earlier would then remove a confirmed account. So the account is
+ * read again right before the admin API delete, which narrows the gap to one
+ * request. (A database function doing the check inside the DELETE would close
+ * it, but Lovable won't apply one that deletes auth.users rows directly.)
  */
-async function guardedDelete(admin: Admin, userId: string): Promise<boolean | null> {
-  const { data, error } = (await (
-    admin as unknown as { rpc: (fn: string, args: object) => Promise<unknown> }
-  ).rpc("delete_unconfirmed_auth_user", { _id: userId })) as {
-    data: boolean | null;
-    error: { code?: string; message?: string } | null;
-  };
-  if (!error) return data === true;
-  if (isMissingFunction(error)) return null;
-  throw new Error(`[unconfirmed-account] delete failed: ${error.message}`);
-}
-
 async function stillUnconfirmed(admin: Admin, userId: string): Promise<boolean> {
   const fresh = await admin.auth.admin.getUserById(userId);
   if (fresh.error) {
@@ -148,7 +135,6 @@ export async function releaseUnconfirmedEmail(
   if (user.email_confirmed_at || user.confirmed_at) return false;
   if (user.invited_at) return false;
   const removed = await deleteAuthUser(admin, user.id, {
-    guardedDelete: () => guardedDelete(admin, user.id),
     stillWanted: () => stillUnconfirmed(admin, user.id),
   });
   if (removed)
