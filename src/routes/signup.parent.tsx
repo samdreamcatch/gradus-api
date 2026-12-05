@@ -29,10 +29,7 @@ import { z } from "zod";
 import { BoardReturnLink } from "@/components/board/board-return-link";
 import { EmailSentPanel } from "@/components/signup/email-sent-panel";
 import { prepareEmailSignup } from "@/lib/signup-prepare.functions";
-
-/** sessionStorage key for a coach invite code arriving via `?invite=` — read
- *  by `/signup/parent/athletes` after Google sign-in returns. */
-const PENDING_PARENT_COACH_CODE_KEY = "gradus.pendingParentCoachCode";
+import { clearPendingParentInvite, savePendingParentInvite } from "@/lib/pending-parent-invite";
 
 const searchSchema = z.object({
   promo: z.string().trim().toUpperCase().max(32).optional(),
@@ -91,32 +88,27 @@ function ParentSignupPage() {
   };
 
   /** Persist any URL-provided invite/promo across the OAuth round-trip. */
-  const stashPending = () => {
+  const stashPending = (signupEmail: string | null) => {
     stashPendingTermsAccept();
     if (urlPromo) savePendingPromoCode(urlPromo);
-    if (urlInvite.length === 8) {
-      try {
-        sessionStorage.setItem(PENDING_PARENT_COACH_CODE_KEY, urlInvite);
-      } catch {
-        /* ignore */
-      }
-    }
+    // Already signed in: no new sign-up, and the code (if any) travels in the
+    // URL below, so a code saved for this account is left alone.
+    if (isAuthed) return;
+    // No invite on this sign-up: drop any code an earlier, abandoned one left.
+    if (urlInvite.length === 8) savePendingParentInvite(urlInvite, signupEmail);
+    else clearPendingParentInvite();
   };
 
   const clearPending = () => {
     clearPendingTermsAccept();
     clearPendingPromoCode();
-    try {
-      sessionStorage.removeItem(PENDING_PARENT_COACH_CODE_KEY);
-    } catch {
-      /* ignore */
-    }
+    clearPendingParentInvite();
   };
 
   const doEmailSignup = async (verifiedCaptchaToken: string | null) => {
     setLoading(true);
     try {
-      stashPending();
+      stashPending(email || null);
       const { data: sessionData } = await supabase.auth.getSession();
       if (!sessionData.session) {
         if (!verifiedCaptchaToken) throw new Error("Please complete the human check first.");
@@ -126,8 +118,8 @@ function ParentSignupPage() {
           email,
           password,
           options: {
-            // The invite code rides in the link: the email opens a new tab,
-            // which can't see this tab's sessionStorage.
+            // The invite code rides in the link too (the email opens a new
+            // tab); pending-parent-invite.ts covers a redirect that drops it.
             emailRedirectTo:
               window.location.origin +
               "/signup/parent/athletes" +
@@ -152,6 +144,7 @@ function ParentSignupPage() {
     } catch (e) {
       setError(e instanceof Error ? e.message : "Something went wrong");
       resetCaptcha();
+      clearPendingParentInvite();
     } finally {
       setLoading(false);
     }
@@ -161,7 +154,7 @@ function ParentSignupPage() {
     setLoading(true);
     try {
       await verifyCaptcha({ data: { token: verifiedCaptchaToken } });
-      stashPending();
+      stashPending(null);
       const result = await lovable.auth.signInWithOAuth("google", {
         redirect_uri: window.location.origin + "/signup/parent/athletes",
       });
