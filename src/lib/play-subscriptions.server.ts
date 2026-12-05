@@ -38,6 +38,7 @@ import {
   type PlaySubscription,
 } from "./play-state";
 import {
+  storeAccountExists as accountExists,
   fromPlay,
   isMissingTable,
   projectUser,
@@ -115,19 +116,9 @@ async function accountForPlan(
     .eq("user_id", userId)
     .maybeSingle();
   if (res.error) dbError(res.error);
-  return res.data ? userId : null;
-}
-
-/** Whether a Gradus account exists at all for this id (any role). */
-async function accountExists(admin: Admin, userId: string | null): Promise<boolean> {
-  if (!userId) return false;
-  const reads = await Promise.all(
-    (["coach_profiles", "parent_profiles", "athletes"] as const).map((t) =>
-      admin.from(t).select("id").eq("user_id", userId).limit(1),
-    ),
-  );
-  for (const r of reads) if (r.error) dbError(r.error);
-  return reads.some((r) => (r.data ?? []).length > 0);
+  if (!res.data) return null;
+  // A parent profile outlives an auth user deleted outside the app.
+  return (await accountExists(admin, userId)) ? userId : null;
 }
 
 /* ------------------------------------------------------------ outcomes */

@@ -1,3 +1,4 @@
+-- lovable-cron-fallback-reviewed: The Google Play reconcile job runs once an hour (24 runs/day): it retries refund revokes, acknowledges purchases inside Google's three-day window and backs up missed notifications; each run reads bounded 100-row batches with a 40-second budget, so recurring Cloud compute cost is small and has been reviewed.
 -- Google Play Billing (Android PRD A10 revised 2026-11-27, §6.8 D, E; milestone PB2).
 --
 -- One row per Google Play subscription purchase token. A plan change issues a
@@ -17,7 +18,10 @@
 -- Service role only: the server writes it after reading Google, and reads it
 -- for the signed-in user. A deleted Gradus account leaves the row unbound
 -- (user_id null): the token stays, so a later account can claim it and
--- Admin → Billing still shows it.
+-- Admin → Billing still shows it. `user_id` names an auth user but carries no
+-- foreign key (the platform does not allow keys into the auth schema):
+-- `deleteAuthUser` (src/lib/auth-user-deletion.server.ts) unbinds the rows
+-- before it removes the user.
 --
 -- Additive. Safe to apply before or after the deploy that uses it.
 
@@ -29,7 +33,8 @@ CREATE TABLE IF NOT EXISTS public.play_subscriptions (
   superseded_by text,
   -- 'Test' when Google marks the purchase `testPurchase` (license testers).
   environment text NOT NULL CHECK (environment IN ('Production', 'Test')),
-  user_id uuid REFERENCES auth.users(id) ON DELETE SET NULL,
+  -- The auth user it belongs to. No foreign key: see the header.
+  user_id uuid,
   -- `obfuscatedExternalAccountId` of the purchase, whoever it names.
   account_token uuid,
   product_id text NOT NULL,
@@ -206,12 +211,14 @@ GRANT EXECUTE ON FUNCTION public.commit_store_projection(text, uuid, jsonb, json
 -- The reconcile job (src/lib/play-sync.server.ts): refused rows to revoke,
 -- acknowledgements owed, replaced tokens to settle, lapsed rows, a daily
 -- look at live rows, and the Voided Purchases backstop.
--- Same shape and credential as app-store-sync-every-15-min.
+-- Once an hour at :07. Same shape and credential as app-store-sync-hourly.
+-- The earlier draft's 15-minute name is unscheduled too, in case it exists.
 DO $$ BEGIN PERFORM cron.unschedule('play-sync-every-15-min'); EXCEPTION WHEN OTHERS THEN NULL; END $$;
+DO $$ BEGIN PERFORM cron.unschedule('play-sync-hourly'); EXCEPTION WHEN OTHERS THEN NULL; END $$;
 
 SELECT cron.schedule(
-  'play-sync-every-15-min',
-  '7,22,37,52 * * * *',
+  'play-sync-hourly',
+  '7 * * * *',
   $$
   SELECT net.http_post(
     url := 'https://project--d9b69d11-663e-4423-8783-c75a42c0e56f.lovable.app/api/public/hooks/play-sync',

@@ -1,6 +1,6 @@
 /**
  * The Google Play reconcile job (Android PRD §6.8 D "The reconcile job"),
- * `play-sync-every-15-min` → `POST /api/public/hooks/play-sync`. Each run
+ * `play-sync-hourly` → `POST /api/public/hooks/play-sync`. Each run
  * takes, longest-unchecked first, with a per-run budget:
  *
  *   1. refused rows not yet revoked: retry the revoke; never acknowledge them;

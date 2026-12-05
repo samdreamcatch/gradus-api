@@ -298,7 +298,7 @@ describe("whose subscription it is (§6.8 B 5)", () => {
       parent_profiles: [],
     });
     await report(admin, COACH_USER, [tx({ productId: COACH })]);
-    // ON DELETE SET NULL.
+    // deleteAuthUser unbinds the row.
     admin.tables.coach_profiles = admin.tables.coach_profiles.slice(1);
     subs(admin)[0].user_id = null;
     const res = await report(admin, OTHER_COACH_USER, [tx({ productId: COACH })]);
@@ -306,6 +306,65 @@ describe("whose subscription it is (§6.8 B 5)", () => {
     expect(coach(admin).subscription_tier).toBe("coach_pro");
     expect(subs(admin)[0].projected).toBe(false);
   });
+  it("an account deleted outside the app leaves its id on the row; the plan can still be claimed", async () => {
+    const admin = fakeAdmin({
+      coach_profiles: [coachRow(), coachRow({ id: "coach-2", user_id: OTHER_COACH_USER })],
+      parent_profiles: [],
+    });
+    await report(admin, COACH_USER, [tx({ productId: COACH })]);
+    // Removed from the backend's users page: the profile cascades, the row keeps its id.
+    admin.tables.coach_profiles = admin.tables.coach_profiles.slice(1);
+    expect(subs(admin)[0].user_id).toBe(COACH_USER);
+    const res = await report(admin, OTHER_COACH_USER, [tx({ productId: COACH })]);
+    expect(res.results[0].outcome).toBe("active");
+    expect(subs(admin)[0].user_id).toBe(OTHER_COACH_USER);
+    expect(coach(admin).entitlement).toBe("paid");
+  });
+
+  it("a parent deleted outside the app keeps their profile row, yet the plan can be claimed", async () => {
+    const OTHER_PARENT_USER = "00000000-0000-4000-8000-0000000000a2";
+    const admin = fakeAdmin({
+      coach_profiles: [],
+      parent_profiles: [parentRow(), parentRow({ id: "parent-2", user_id: OTHER_PARENT_USER })],
+    });
+    const gone = new Set<string>();
+    admin.auth = {
+      admin: {
+        getUserById: async (id: string) =>
+          gone.has(id)
+            ? {
+                data: { user: null },
+                error: { status: 404, code: "user_not_found", message: "User not found" },
+              }
+            : { data: { user: { id } }, error: null },
+      },
+    };
+    const team = tx({ productId: TEAM, appAccountToken: PARENT_USER });
+    await report(admin, PARENT_USER, [team]);
+    // parent_profiles.user_id has no key to the auth user: the row stays.
+    gone.add(PARENT_USER);
+    const res = await report(admin, OTHER_PARENT_USER, [team]);
+    expect(res.results[0].outcome).toBe("active");
+    expect(subs(admin)[0].user_id).toBe(OTHER_PARENT_USER);
+  });
+
+  it("a live owner with a profile keeps the plan when the auth check says so", async () => {
+    const OTHER_PARENT_USER = "00000000-0000-4000-8000-0000000000a3";
+    const admin = fakeAdmin({
+      coach_profiles: [],
+      parent_profiles: [parentRow(), parentRow({ id: "parent-2", user_id: OTHER_PARENT_USER })],
+    });
+    admin.auth = {
+      admin: { getUserById: async (id: string) => ({ data: { user: { id } }, error: null }) },
+    };
+    const team = tx({ productId: TEAM, appAccountToken: PARENT_USER });
+    await report(admin, PARENT_USER, [team]);
+    expect((await report(admin, OTHER_PARENT_USER, [team])).results[0].outcome).toBe(
+      "other_account",
+    );
+    expect(subs(admin)[0].user_id).toBe(PARENT_USER);
+  });
+
   it("a notification alone binds by token (Ask to Buy approved with the app closed)", async () => {
     const admin = seed();
     const res = await notify(admin, "SUBSCRIBED", tx(), renewal());

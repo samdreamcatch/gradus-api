@@ -1,3 +1,4 @@
+-- lovable-cron-fallback-reviewed: The App Store sweep runs once an hour (24 runs/day), the backstop for Apple notifications that never arrive; each run reads at most four bounded 200-row batches with a 40-second budget, so recurring Cloud compute cost is small and has been reviewed.
 -- In-App Purchase (PRD decision #70, §6.8; milestone IAP2).
 --
 -- One row per Apple subscription (its `originalTransactionId`, per
@@ -13,14 +14,18 @@
 -- Service role only: the server writes it after verifying Apple's signature,
 -- and reads it for the signed-in user. A deleted Gradus account leaves the
 -- row unbound (user_id null): Apple keeps billing until the person cancels,
--- and a new Gradus account can claim it again.
+-- and a new Gradus account can claim it again. `user_id` names an auth user
+-- but carries no foreign key (the platform does not allow keys into the auth
+-- schema): `deleteAuthUser` (src/lib/auth-user-deletion.server.ts) unbinds
+-- the rows before it removes the user.
 --
 -- Additive. Safe to apply before or after the deploy that uses it.
 
 CREATE TABLE IF NOT EXISTS public.app_store_subscriptions (
   original_transaction_id text NOT NULL,
   environment text NOT NULL CHECK (environment IN ('Production', 'Sandbox')),
-  user_id uuid REFERENCES auth.users(id) ON DELETE SET NULL,
+  -- The auth user it belongs to. No foreign key: see the header.
+  user_id uuid,
   -- `appAccountToken` of the newest purchase, whoever it names.
   account_token uuid,
   product_id text NOT NULL,
@@ -150,13 +155,15 @@ $$;
 REVOKE ALL ON FUNCTION public.commit_app_store_projection(text, uuid, jsonb, jsonb, jsonb) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.commit_app_store_projection(text, uuid, jsonb, jsonb, jsonb) TO service_role;
 
--- The sweep (src/lib/app-store-sync.server.ts).
+-- The sweep (src/lib/app-store-sync.server.ts), once an hour at :37.
 -- Same shape and credential as 20260927120100_practice_nudges_cron.sql.
+-- The earlier draft's 15-minute name is unscheduled too, in case it exists.
 DO $$ BEGIN PERFORM cron.unschedule('app-store-sync-every-15-min'); EXCEPTION WHEN OTHERS THEN NULL; END $$;
+DO $$ BEGIN PERFORM cron.unschedule('app-store-sync-hourly'); EXCEPTION WHEN OTHERS THEN NULL; END $$;
 
 SELECT cron.schedule(
-  'app-store-sync-every-15-min',
-  '*/15 * * * *',
+  'app-store-sync-hourly',
+  '37 * * * *',
   $$
   SELECT net.http_post(
     url := 'https://project--d9b69d11-663e-4423-8783-c75a42c0e56f.lovable.app/api/public/hooks/app-store-sync',

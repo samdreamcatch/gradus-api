@@ -126,8 +126,8 @@ export const deleteTestUser = createServerFn({ method: "POST" })
     }
 
     // Finally, remove the auth user so the email address is freed up.
-    const { error: authErr } = await supabaseAdmin.auth.admin.deleteUser(data.userId);
-    if (authErr) throw new Error(authErr.message);
+    const { deleteAuthUser } = await import("./auth-user-deletion.server");
+    await deleteAuthUser(supabaseAdmin, data.userId);
 
     return { ok: true };
   });
@@ -2396,8 +2396,8 @@ export const adminDeleteUserHard = createServerFn({ method: "POST" })
       if (del.error) dbError(del.error);
     }
 
-    const { error: authErr } = await supabaseAdmin.auth.admin.deleteUser(data.userId);
-    if (authErr) throw new Error(authErr.message);
+    const { deleteAuthUser } = await import("./auth-user-deletion.server");
+    await deleteAuthUser(supabaseAdmin, data.userId);
 
     return { ok: true };
   });

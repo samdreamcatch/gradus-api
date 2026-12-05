@@ -1,5 +1,5 @@
 // Keep every Google Play plan's profile right (Android PRD §6.8 D "The
-// reconcile job") — called by pg_cron every 15 minutes (migration
+// reconcile job") — called by pg_cron once an hour (migration
 // 20261128120000). Same credential as the other hooks: the service role key
 // (src/lib/cron-auth.ts).
 

@@ -53,6 +53,39 @@ import {
 } from "./play-state";
 import { notifyUsers } from "./push-notify.server";
 
+/**
+ * Whether a Gradus account exists at all for this id (any role). A store
+ * row's `user_id` has no foreign key (the platform allows none into the auth
+ * schema), so an account removed outside `deleteAuthUser`, from the backend's
+ * users page say, leaves the id behind, and such a row is free for the next
+ * account. A profile alone doesn't prove the account is there: only
+ * `coach_profiles` lets go of the id when the auth user goes, while
+ * `parent_profiles` and `athletes` keep it. So a profile hit is confirmed
+ * against the auth user itself.
+ */
+export async function storeAccountExists(admin: Admin, userId: string | null): Promise<boolean> {
+  if (!userId) return false;
+  const reads = await Promise.all(
+    (["coach_profiles", "parent_profiles", "athletes"] as const).map((t) =>
+      admin.from(t).select("id").eq("user_id", userId).limit(1),
+    ),
+  );
+  for (const r of reads) if (r.error) dbError(r.error);
+  if (!reads.some((r) => (r.data ?? []).length > 0)) return false;
+  // Test doubles of the admin client may have no auth API; the profile decides there.
+  const getUserById = admin.auth?.admin?.getUserById?.bind(admin.auth.admin);
+  if (!getUserById) return true;
+  const { data, error } = await getUserById(userId);
+  if (error) {
+    // Only the auth API's own answer counts as gone; any other failure (a
+    // proxy's 404 page, an outage) throws rather than freeing a live plan.
+    const e = error as { status?: number; code?: string };
+    if (e.status === 404 && e.code === "user_not_found") return false;
+    throw new Error(`[store] account check failed: ${error.message}`);
+  }
+  return Boolean(data?.user);
+}
+
 type Admin = typeof supabaseAdmin;
 // The generated types gain these tables once Lovable applies the migrations.
 /* eslint-disable @typescript-eslint/no-explicit-any */

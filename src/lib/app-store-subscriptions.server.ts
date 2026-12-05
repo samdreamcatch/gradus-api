@@ -35,6 +35,7 @@ import {
 import type { AppStoreDeps } from "./app-store-notifications.server";
 import { dbError } from "./db-error";
 import {
+  storeAccountExists,
   fromAppStore,
   projectUser,
   releaseProfile,
@@ -190,7 +191,9 @@ async function accountForPlan(
     .eq("user_id", userId)
     .maybeSingle();
   if (res.error) dbError(res.error);
-  return res.data ? userId : null;
+  if (!res.data) return null;
+  // A parent profile outlives an auth user deleted outside the app.
+  return (await storeAccountExists(admin, userId)) ? userId : null;
 }
 
 export interface RecordResult {
@@ -258,9 +261,16 @@ export async function recordAppStoreData(
     const takeTransaction =
       !!transaction && transactionWins(row, transaction, { authoritative: input.authoritative });
     const takeRenewal = !!renewal && renewalWins(row, renewal);
+    // An owner whose account is gone (removed outside deleteAuthUser, so the
+    // row was never unbound) holds nothing: the row is free to move.
+    // (Only a transaction can move the row, so only then is it checked.)
+    const currentOwner =
+      transaction && row.user_id && !(await storeAccountExists(admin, row.user_id))
+        ? null
+        : row.user_id;
     const owner = transaction
       ? ownerAfter({
-          currentOwner: row.user_id,
+          currentOwner,
           isNewest: takeTransaction || transaction.transactionId === row.transaction_id,
           tokenUser,
           reporter,
@@ -273,8 +283,10 @@ export async function recordAppStoreData(
       return { owner, row };
     }
     // The old account first: a failure here is retried with the row unmoved.
-    if (moved && row.user_id && row.projected) {
-      await releaseProfile(admin, row.user_id, fromAppStore(row, now), deps);
+    // A gone account is skipped: a coach's profile no longer names it, and
+    // a parent's orphaned profile is left as is (it can't sign in).
+    if (moved && currentOwner && row.projected) {
+      await releaseProfile(admin, currentOwner, fromAppStore(row, now), deps);
       const again = await readRow(admin, key.originalTransactionId, key.environment);
       // Still shown there (a write got in between): decide again.
       if (!again || again.projected) continue;
