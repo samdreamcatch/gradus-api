@@ -5082,6 +5082,58 @@ export type Database = {
           },
         ]
       }
+      play_age_signal_installs: {
+        Row: {
+          athlete_id: string
+          first_seen_at: string
+          install_id: string
+          last_seen_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          athlete_id: string
+          first_seen_at?: string
+          install_id: string
+          last_seen_at?: string
+          user_id: string
+        }
+        Update: {
+          athlete_id?: string
+          first_seen_at?: string
+          install_id?: string
+          last_seen_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "play_age_signal_installs_athlete_id_fkey"
+            columns: ["athlete_id"]
+            isOneToOne: false
+            referencedRelation: "athletes"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      play_revoked_installs: {
+        Row: {
+          imported_at: string
+          install_id: string
+          revoked_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          imported_at?: string
+          install_id: string
+          revoked_at?: string
+        }
+        Update: {
+          imported_at?: string
+          install_id?: string
+          revoked_at?: string
+        }
+        Relationships: []
+      }
       policy_pack_items: {
         Row: {
           pack_id: string

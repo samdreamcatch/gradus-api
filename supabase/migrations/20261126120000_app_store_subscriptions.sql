@@ -74,9 +74,9 @@ CREATE INDEX IF NOT EXISTS app_store_subscriptions_expires_idx
 CREATE INDEX IF NOT EXISTS app_store_subscriptions_checked_idx
   ON public.app_store_subscriptions (checked_at NULLS FIRST) WHERE user_id IS NOT NULL;
 
+GRANT ALL ON public.app_store_subscriptions TO service_role;
 ALTER TABLE public.app_store_subscriptions ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON public.app_store_subscriptions FROM PUBLIC, anon, authenticated;
-GRANT ALL ON public.app_store_subscriptions TO service_role;
 
 -- Put a decision on a profile: its billing columns and the marks on the
 -- App Store rows behind it change together or not at all, and only while every

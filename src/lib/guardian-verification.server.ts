@@ -327,7 +327,7 @@ export async function recordParentVerification(
     external_id: args.transactionId,
     event: args.event,
     received_at: now.toISOString(),
-    payload: (args.payload ?? {}) as Json,
+    payload: (args.payload ?? {}) as NonNullable<Json>,
   });
   if (receipt.error) {
     if ((receipt.error as { code?: string }).code === "23505") {
@@ -718,7 +718,7 @@ export async function grantGuardianConsent(
       parent_id: args.parentId,
       scope,
       method: args.method,
-      evidence: (args.evidence ?? {}) as Json,
+      evidence: (args.evidence ?? {}) as NonNullable<Json>,
       granted_at: (args.now ?? new Date()).toISOString(),
     })),
   );

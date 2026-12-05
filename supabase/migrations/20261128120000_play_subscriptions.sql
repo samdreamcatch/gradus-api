@@ -94,9 +94,9 @@ CREATE INDEX IF NOT EXISTS play_subscriptions_refused_idx
 CREATE INDEX IF NOT EXISTS play_subscriptions_linked_idx
   ON public.play_subscriptions (linked_purchase_token) WHERE linked_purchase_token IS NOT NULL;
 
+GRANT ALL ON public.play_subscriptions TO service_role;
 ALTER TABLE public.play_subscriptions ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON public.play_subscriptions FROM PUBLIC, anon, authenticated;
-GRANT ALL ON public.play_subscriptions TO service_role;
 
 -- Put a decision on a profile: its billing columns and the marks on the store
 -- rows behind it (App Store and Google Play) change together or not at all,

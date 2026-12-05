@@ -31,9 +31,9 @@ CREATE INDEX IF NOT EXISTS play_age_signal_installs_install_idx
   ON public.play_age_signal_installs (install_id);
 CREATE INDEX IF NOT EXISTS play_age_signal_installs_athlete_idx
   ON public.play_age_signal_installs (athlete_id);
+GRANT ALL ON public.play_age_signal_installs TO service_role;
 ALTER TABLE public.play_age_signal_installs ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON public.play_age_signal_installs FROM PUBLIC, anon, authenticated;
-GRANT ALL ON public.play_age_signal_installs TO service_role;
 
 CREATE TABLE IF NOT EXISTS public.play_revoked_installs (
   install_id text PRIMARY KEY,
@@ -42,6 +42,6 @@ CREATE TABLE IF NOT EXISTS public.play_revoked_installs (
   -- The import that carried it (see webhook_receipts, source google_play).
   imported_at timestamptz NOT NULL DEFAULT now()
 );
+GRANT ALL ON public.play_revoked_installs TO service_role;
 ALTER TABLE public.play_revoked_installs ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON public.play_revoked_installs FROM PUBLIC, anon, authenticated;
-GRANT ALL ON public.play_revoked_installs TO service_role;
