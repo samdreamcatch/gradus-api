@@ -369,6 +369,103 @@ export type Database = {
         }
         Relationships: []
       }
+      app_store_subscriptions: {
+        Row: {
+          account_token: string | null
+          auto_renew: boolean | null
+          checked_at: string | null
+          created_at: string
+          displaced_web: Json | null
+          environment: string
+          expires_at: string
+          first_signed_at: string
+          grace_expires_at: string | null
+          in_billing_retry: boolean
+          next_product_id: string | null
+          offer_discount_type: string | null
+          offer_identifier: string | null
+          offer_type: number | null
+          original_transaction_id: string
+          plan: string
+          previous_plan: string | null
+          prior_entitlement: string | null
+          product_id: string
+          projected: boolean
+          projected_columns: Json | null
+          purchased_at: string
+          renewal_signed_at: string | null
+          revoked_at: string | null
+          transaction_id: string
+          transaction_signed_at: string
+          updated_at: string
+          user_id: string | null
+          version: number
+        }
+        ComputedFields: never
+        Insert: {
+          account_token?: string | null
+          auto_renew?: boolean | null
+          checked_at?: string | null
+          created_at?: string
+          displaced_web?: Json | null
+          environment: string
+          expires_at: string
+          first_signed_at: string
+          grace_expires_at?: string | null
+          in_billing_retry?: boolean
+          next_product_id?: string | null
+          offer_discount_type?: string | null
+          offer_identifier?: string | null
+          offer_type?: number | null
+          original_transaction_id: string
+          plan: string
+          previous_plan?: string | null
+          prior_entitlement?: string | null
+          product_id: string
+          projected?: boolean
+          projected_columns?: Json | null
+          purchased_at: string
+          renewal_signed_at?: string | null
+          revoked_at?: string | null
+          transaction_id: string
+          transaction_signed_at: string
+          updated_at?: string
+          user_id?: string | null
+          version?: number
+        }
+        Update: {
+          account_token?: string | null
+          auto_renew?: boolean | null
+          checked_at?: string | null
+          created_at?: string
+          displaced_web?: Json | null
+          environment?: string
+          expires_at?: string
+          first_signed_at?: string
+          grace_expires_at?: string | null
+          in_billing_retry?: boolean
+          next_product_id?: string | null
+          offer_discount_type?: string | null
+          offer_identifier?: string | null
+          offer_type?: number | null
+          original_transaction_id?: string
+          plan?: string
+          previous_plan?: string | null
+          prior_entitlement?: string | null
+          product_id?: string
+          projected?: boolean
+          projected_columns?: Json | null
+          purchased_at?: string
+          renewal_signed_at?: string | null
+          revoked_at?: string | null
+          transaction_id?: string
+          transaction_signed_at?: string
+          updated_at?: string
+          user_id?: string | null
+          version?: number
+        }
+        Relationships: []
+      }
       athlete_coach_visibility: {
         Row: {
           athlete_id: string
@@ -5134,6 +5231,118 @@ export type Database = {
         }
         Relationships: []
       }
+      play_subscriptions: {
+        Row: {
+          account_token: string | null
+          acknowledged: boolean
+          auto_renew: boolean | null
+          base_plan_id: string | null
+          checked_at: string | null
+          created_at: string
+          displaced_web: Json | null
+          environment: string
+          expired_account_token: string | null
+          expired_purchase_token: string | null
+          expires_at: string | null
+          fetched_at: string
+          latest_order_id: string | null
+          linked_purchase_token: string | null
+          next_product_id: string | null
+          offer_id: string | null
+          plan: string
+          prior_entitlement: string | null
+          product_id: string
+          projected: boolean
+          projected_columns: Json | null
+          purchase_token: string
+          refund_revoked_at: string | null
+          refusal_reason: string | null
+          refused_at: string | null
+          replaced_at: string | null
+          revoked_at: string | null
+          started_at: string | null
+          subscription_state: string
+          superseded_by: string | null
+          trialing: boolean
+          updated_at: string
+          user_id: string | null
+          version: number
+        }
+        ComputedFields: never
+        Insert: {
+          account_token?: string | null
+          acknowledged?: boolean
+          auto_renew?: boolean | null
+          base_plan_id?: string | null
+          checked_at?: string | null
+          created_at?: string
+          displaced_web?: Json | null
+          environment: string
+          expired_account_token?: string | null
+          expired_purchase_token?: string | null
+          expires_at?: string | null
+          fetched_at: string
+          latest_order_id?: string | null
+          linked_purchase_token?: string | null
+          next_product_id?: string | null
+          offer_id?: string | null
+          plan: string
+          prior_entitlement?: string | null
+          product_id: string
+          projected?: boolean
+          projected_columns?: Json | null
+          purchase_token: string
+          refund_revoked_at?: string | null
+          refusal_reason?: string | null
+          refused_at?: string | null
+          replaced_at?: string | null
+          revoked_at?: string | null
+          started_at?: string | null
+          subscription_state: string
+          superseded_by?: string | null
+          trialing?: boolean
+          updated_at?: string
+          user_id?: string | null
+          version?: number
+        }
+        Update: {
+          account_token?: string | null
+          acknowledged?: boolean
+          auto_renew?: boolean | null
+          base_plan_id?: string | null
+          checked_at?: string | null
+          created_at?: string
+          displaced_web?: Json | null
+          environment?: string
+          expired_account_token?: string | null
+          expired_purchase_token?: string | null
+          expires_at?: string | null
+          fetched_at?: string
+          latest_order_id?: string | null
+          linked_purchase_token?: string | null
+          next_product_id?: string | null
+          offer_id?: string | null
+          plan?: string
+          prior_entitlement?: string | null
+          product_id?: string
+          projected?: boolean
+          projected_columns?: Json | null
+          purchase_token?: string
+          refund_revoked_at?: string | null
+          refusal_reason?: string | null
+          refused_at?: string | null
+          replaced_at?: string | null
+          revoked_at?: string | null
+          started_at?: string | null
+          subscription_state?: string
+          superseded_by?: string | null
+          trialing?: boolean
+          updated_at?: string
+          user_id?: string | null
+          version?: number
+        }
+        Relationships: []
+      }
       policy_pack_items: {
         Row: {
           pack_id: string
@@ -6110,6 +6319,26 @@ export type Database = {
         Args: { col: unknown; tbl: unknown }
         Returns: string
       }
+      commit_app_store_projection: {
+        Args: {
+          p_expected: Json
+          p_profile: Json
+          p_role: string
+          p_rows: Json
+          p_user_id: string
+        }
+        Returns: boolean
+      }
+      commit_store_projection: {
+        Args: {
+          p_expected: Json
+          p_profile: Json
+          p_role: string
+          p_rows: Json
+          p_user_id: string
+        }
+        Returns: boolean
+      }
       complete_idempotency_key: {
         Args: {
           _key: string
@@ -6134,6 +6363,14 @@ export type Database = {
       enqueue_lifecycle_email: {
         Args: { _kind: string; _user_id: string }
         Returns: undefined
+      }
+      find_auth_user_for_signup: {
+        Args: { _email: string }
+        Returns: {
+          email_confirmed_at: string
+          id: string
+          invited_at: string
+        }[]
       }
       find_confirmed_user_by_email: {
         Args: { _email: string }

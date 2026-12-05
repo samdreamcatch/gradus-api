@@ -1,7 +1,8 @@
 ## Pending migrations — December 5
 - [x] Apply Play age-signal installs; verified both tables, server-only grants, row protection, athlete cascade and primary keys; related tests pass.
-- [ ] App Store and Play subscriptions remain blocked: the migration tool refused protected-secret access in the scheduled checks. Both saved files retain hourly checks (48 total runs/day); no subscription schema or jobs applied.
-- [ ] Signup exact-match migration remains blocked: its delete_unconfirmed_auth_user function directly deletes managed auth.users records, which the database rules prohibit; requires a corrected migration using the supported auth deletion API.
+- [x] Apply corrected App Store and Play subscription migrations without scheduled jobs; verified both tables, server-only grants, row protection and exact saved projection function bodies. Follow-up migrations complete the combined-store operation and preserve Apple-only compatibility. All 169 related subscription/guard/signup tests pass; no purchases, emails or publishing.
+- [x] Apply corrected signup exact-match migration; verified the exact saved function body and server-only execution. No direct account deletion is included.
+- [ ] Subscription reconciliation scheduling remains a separate launch prerequisite: saved migrations intentionally omit jobs; configure an approved scheduler before enabling Apple or Google purchases.
 
 
 ## Pending migrations — November 29
