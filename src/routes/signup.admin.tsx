@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Logo } from "@/components/logo";
 import { checkAdminAllowlisted } from "@/lib/admin-signup.functions";
+import { prepareEmailSignup } from "@/lib/signup-prepare.functions";
 
 export const Route = createFileRoute("/signup/admin")({
   component: AdminSignupPage,
@@ -28,6 +29,8 @@ function AdminSignupPage() {
     setLoading(true);
     try {
       await check({ data: { email: email.trim().toLowerCase() } });
+      // Newest sign-up wins over an unconfirmed account squatting on this email.
+      await prepareEmailSignup({ data: { email } }).catch(() => {});
       const { error: signErr } = await supabase.auth.signUp({
         email: email.trim().toLowerCase(),
         password,

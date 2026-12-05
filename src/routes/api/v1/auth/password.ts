@@ -29,6 +29,19 @@ const INVALID_CREDENTIALS = new ApiError({
 });
 
 /**
+ * The backend answers `email_not_confirmed` only after the password checks
+ * out, so saying so tells nobody anything they couldn't already prove. With
+ * email confirmation on (security re-check 2026-11-21), someone who signed
+ * up but hasn't opened the link would otherwise read "incorrect password".
+ */
+const EMAIL_NOT_CONFIRMED = new ApiError({
+  code: "email_not_confirmed",
+  status: 403,
+  message:
+    "Confirm your email first: open the link we sent you. No email? Sign up again with the same email for a new link.",
+});
+
+/**
  * Route options, extracted into a function (rather than written inline in
  * `Route`) so the App Attest log-only addition below can be exercised with
  * `createApiRouteHandler` and injected fake deps, the same way
@@ -118,6 +131,12 @@ export function passwordRouteOptions(): DefineApiRouteOptions<
             viaUsername,
           }),
         );
+        if (
+          result.error?.error_code === "email_not_confirmed" ||
+          /email not confirmed/i.test(result.error?.msg ?? result.error?.error_description ?? "")
+        ) {
+          throw EMAIL_NOT_CONFIRMED;
+        }
         throw INVALID_CREDENTIALS;
       }
 

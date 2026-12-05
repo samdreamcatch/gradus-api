@@ -200,9 +200,28 @@ type AuthIdentitiesTable = {
  * that user. A known `auth_identities` link is honored regardless, because
  * it was established under this same rule.
  */
+/** Removes an unconfirmed account holding the email (unconfirmed-account.server.ts). */
+export type ReleaseUnconfirmed = (email: string) => Promise<unknown>;
+
+const defaultReleaseUnconfirmed: ReleaseUnconfirmed = async (email) => {
+  const { releaseUnconfirmedEmail } = await import("../unconfirmed-account.server");
+  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+  return releaseUnconfirmedEmail(supabaseAdmin, email);
+};
+
+/** Best effort: a failed release leaves the old behaviour, never blocks the sign-up. */
+async function releaseQuietly(release: ReleaseUnconfirmed, email: string): Promise<void> {
+  try {
+    await release(email);
+  } catch (err) {
+    console.error("[api] release unconfirmed account", err instanceof Error ? err.message : err);
+  }
+}
+
 export async function findOrCreateIdentityUser(
   admin: ApiContext["admin"],
   identity: ProviderIdentityInput,
+  deps: { releaseUnconfirmed?: ReleaseUnconfirmed } = {},
 ): Promise<IdentityLookupResult> {
   const table = (admin as unknown as AuthIdentitiesTable).from("auth_identities");
   const email = normalizeEmail(identity.email);
@@ -258,6 +277,9 @@ export async function findOrCreateIdentityUser(
         message: "This provider didn't share an email for a first-time sign-in. Please try again.",
       });
     }
+    // The provider verified this email, so an unconfirmed password account
+    // squatting on it goes; otherwise createUser fails "already registered".
+    await releaseQuietly(deps.releaseUnconfirmed ?? defaultReleaseUnconfirmed, email);
     const givenName = identity.name?.givenName?.trim() || null;
     const familyName = identity.name?.familyName?.trim() || null;
     const fullName = [givenName, familyName].filter(Boolean).join(" ") || null;
@@ -383,12 +405,16 @@ export async function signUpCoachWithPassword(
  */
 export async function signUpWithPassword(
   input: { email: string; password: string },
-  init: { fetchImpl?: typeof fetch; redirectTo: string },
+  init: { fetchImpl?: typeof fetch; redirectTo: string; releaseUnconfirmed?: ReleaseUnconfirmed },
 ): Promise<SignUpResult> {
   const email = normalizeEmail(input.email);
   if (!email) {
     throw new ApiError({ code: "validation_failed", status: 400, message: "Email is required." });
   }
+  // The newest sign-up wins: an unconfirmed account already holding this
+  // email (perhaps someone else's) goes, so the link we send confirms THIS
+  // password, not the squatter's.
+  await releaseQuietly(init.releaseUnconfirmed ?? defaultReleaseUnconfirmed, email);
   const redirectTo = init.redirectTo;
 
   const result = await goTrueRequest<{

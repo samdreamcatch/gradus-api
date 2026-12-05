@@ -360,3 +360,59 @@ describe("POST /api/v1/auth/password — App Attest headers never change the res
     }
   });
 });
+
+describe("POST /api/v1/auth/password — unconfirmed email", () => {
+  async function grantRejectedWith(body: unknown) {
+    process.env.API_V1_ENABLED = "true";
+    process.env.SUPABASE_URL = "https://example.supabase.co";
+    process.env.SUPABASE_PUBLISHABLE_KEY = "pub-key";
+    process.env.SUPABASE_SERVICE_ROLE_KEY = "service-key";
+    const admin = createFakeAdmin();
+    const originalFetch = globalThis.fetch;
+    globalThis.fetch = (async () =>
+      new Response(JSON.stringify(body), {
+        status: 400,
+        headers: { "content-type": "application/json" },
+      })) as unknown as typeof fetch;
+    try {
+      let out: { status: number; json: unknown } | null = null;
+      await withPasswordRoute(admin, async (POST) => {
+        const res = await POST({
+          request: new Request("https://gradus.training/api/v1/auth/password", {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({
+              identifier: "new-coach@example.com",
+              password: "right-password",
+            }),
+          }),
+        });
+        out = { status: res.status, json: await res.json() };
+      });
+      return out!;
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  }
+
+  it("says to confirm the email when the backend reports email_not_confirmed", async () => {
+    const res = await grantRejectedWith({
+      code: 400,
+      error_code: "email_not_confirmed",
+      msg: "Email not confirmed",
+    });
+    expect(res.status).toBe(403);
+    expect(JSON.stringify(res.json)).toContain("email_not_confirmed");
+    expect(JSON.stringify(res.json)).toContain("Confirm your email first");
+  });
+
+  it("keeps the generic 401 for a wrong password", async () => {
+    const res = await grantRejectedWith({
+      code: 400,
+      error_code: "invalid_credentials",
+      msg: "Invalid login credentials",
+    });
+    expect(res.status).toBe(401);
+    expect(JSON.stringify(res.json)).toContain("invalid_credentials");
+  });
+});

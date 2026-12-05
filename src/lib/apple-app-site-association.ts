@@ -31,6 +31,8 @@ export const UNIVERSAL_LINK_EXCLUDES = [
   "/api/*",
   "/email/*",
   "/lovable/*",
+  // Signup confirmations (auth-confirm-link.ts): confirmed in Safari, then back to the app.
+  "/auth/email-confirmed",
 ] as const;
 
 /** Paths the app handles (PRD §6.10, in the table's order). */
