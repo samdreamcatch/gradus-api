@@ -1014,6 +1014,7 @@ function PlanEditorBody({
           <MoveField
             kind="textarea"
             label="Other notes on this plan"
+            markdown
             value={plan.notes}
             placeholder="Overall context, focus areas, encouragement…"
             rows={3}

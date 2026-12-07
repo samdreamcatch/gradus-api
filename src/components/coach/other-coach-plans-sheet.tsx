@@ -14,6 +14,7 @@ import type {
   OtherCoachMoveDTO,
   OtherCoachPlanDTO,
 } from "@/lib/coach-athlete-detail.functions";
+import { PlanMarkdown } from "@/components/plan-markdown";
 
 function relativeDay(iso: string): string {
   const then = new Date(iso).getTime();
@@ -126,7 +127,10 @@ function PlanCard({
           {plan.sessionsLast30d} {plan.sessionsLast30d === 1 ? "session" : "sessions"} in last 30d
         </p>
         {plan.notes.trim() ? (
-          <p className="mt-3 text-sm leading-relaxed text-text-secondary">{plan.notes}</p>
+          <PlanMarkdown
+            text={plan.notes}
+            className="mt-3 text-sm leading-relaxed text-text-secondary"
+          />
         ) : null}
       </div>
 
