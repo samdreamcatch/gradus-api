@@ -60,6 +60,8 @@ describe("apple-app-site-association", () => {
       "/api/*",
       "/email/*",
       "/lovable/*",
+      // Installed builds would swallow a signup code; it stays in Safari.
+      "/auth/email-confirmed",
     ]) {
       expect(UNIVERSAL_LINK_EXCLUDES).toContain(p);
     }

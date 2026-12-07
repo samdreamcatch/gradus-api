@@ -13,14 +13,18 @@
 -- Service role only: the server writes it after verifying Apple's signature,
 -- and reads it for the signed-in user. A deleted Gradus account leaves the
 -- row unbound (user_id null): Apple keeps billing until the person cancels,
--- and a new Gradus account can claim it again.
+-- and a new Gradus account can claim it again. `user_id` names an auth user
+-- but carries no foreign key (the platform does not allow keys into the auth
+-- schema): `deleteAuthUser` (src/lib/auth-user-deletion.server.ts) unbinds
+-- the rows before it removes the user.
 --
 -- Additive. Safe to apply before or after the deploy that uses it.
 
 CREATE TABLE IF NOT EXISTS public.app_store_subscriptions (
   original_transaction_id text NOT NULL,
   environment text NOT NULL CHECK (environment IN ('Production', 'Sandbox')),
-  user_id uuid REFERENCES auth.users(id) ON DELETE SET NULL,
+  -- The auth user it belongs to. No foreign key: see the header.
+  user_id uuid,
   -- `appAccountToken` of the newest purchase, whoever it names.
   account_token uuid,
   product_id text NOT NULL,
@@ -69,9 +73,9 @@ CREATE INDEX IF NOT EXISTS app_store_subscriptions_expires_idx
 CREATE INDEX IF NOT EXISTS app_store_subscriptions_checked_idx
   ON public.app_store_subscriptions (checked_at NULLS FIRST) WHERE user_id IS NOT NULL;
 
+GRANT ALL ON public.app_store_subscriptions TO service_role;
 ALTER TABLE public.app_store_subscriptions ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON public.app_store_subscriptions FROM PUBLIC, anon, authenticated;
-GRANT ALL ON public.app_store_subscriptions TO service_role;
 
 -- Put a decision on a profile: its billing columns and the marks on the
 -- App Store rows behind it change together or not at all, and only while every
@@ -150,22 +154,8 @@ $$;
 REVOKE ALL ON FUNCTION public.commit_app_store_projection(text, uuid, jsonb, jsonb, jsonb) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.commit_app_store_projection(text, uuid, jsonb, jsonb, jsonb) TO service_role;
 
--- The sweep (src/lib/app-store-sync.server.ts).
--- Same shape and credential as 20260927120100_practice_nudges_cron.sql.
-DO $$ BEGIN PERFORM cron.unschedule('app-store-sync-every-15-min'); EXCEPTION WHEN OTHERS THEN NULL; END $$;
-
-SELECT cron.schedule(
-  'app-store-sync-every-15-min',
-  '*/15 * * * *',
-  $$
-  SELECT net.http_post(
-    url := 'https://project--d9b69d11-663e-4423-8783-c75a42c0e56f.lovable.app/api/public/hooks/app-store-sync',
-    headers := jsonb_build_object(
-      'Content-Type', 'application/json',
-      'apikey', (SELECT decrypted_secret FROM vault.decrypted_secrets WHERE name = 'email_queue_service_role_key')
-    ),
-    body := '{}'::jsonb,
-    timeout_milliseconds := 55000
-  );
-  $$
-);
+-- The sweep (src/lib/app-store-sync.server.ts, POST
+-- /api/public/hooks/app-store-sync) is NOT scheduled here. Lovable won't apply
+-- a scheduled job that reads a secret from the vault, and the hook needs the
+-- service role key. It is the hourly backstop for Apple notifications that
+-- never arrive; it gets scheduled another way before purchases are switched on.

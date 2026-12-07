@@ -310,7 +310,7 @@ async function audit(
           }
         : null,
       outcome: applied.response,
-    } as unknown as Json,
+    } as unknown as NonNullable<Json>,
   });
   if (error && (error as { code?: string }).code !== "23505") {
     console.error("[play] billing_events insert failed", error);

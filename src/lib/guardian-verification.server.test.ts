@@ -636,6 +636,42 @@ describe("sweepProvisionalAthletes", () => {
     expect(purged).toEqual(["rescinded-teen"]);
   });
 
+  it("releases the account's store rows before purging, and purges nothing if that fails", async () => {
+    const athletes = () => [
+      {
+        id: "a",
+        user_id: "u-a",
+        parent_id: null,
+        account_state: "provisional",
+        created_at: "2026-01-01T00:00:00Z",
+      },
+    ];
+    const calls: string[] = [];
+    await sweepProvisionalAthletes(fakeAdmin({ athletes: athletes() }), {
+      now: NOW,
+      deps: {
+        releaseStoreRows: async (id) => void calls.push(`release:${id}`),
+        purgeAthlete: async (id) => void calls.push(`purge:${id}`),
+        deleteAuthUser: async (id) => void calls.push(`auth:${id}`),
+      },
+    });
+    expect(calls).toEqual(["release:u-a", "purge:a", "auth:u-a"]);
+
+    const after: string[] = [];
+    const result = await sweepProvisionalAthletes(fakeAdmin({ athletes: athletes() }), {
+      now: NOW,
+      deps: {
+        releaseStoreRows: async () => {
+          throw new Error("store down");
+        },
+        purgeAthlete: async (id) => void after.push(`purge:${id}`),
+        deleteAuthUser: async (id) => void after.push(`auth:${id}`),
+      },
+    });
+    expect(result).toEqual({ scanned: 1, deleted: 0, failed: 1 });
+    expect(after).toEqual([]);
+  });
+
   it("counts a failure and keeps going", async () => {
     const admin = fakeAdmin({
       athletes: [

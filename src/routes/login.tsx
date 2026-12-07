@@ -15,6 +15,7 @@ import { verifyTurnstileToken } from "@/lib/turnstile.functions";
 import { clearPendingTermsAccept } from "@/lib/terms";
 import { clearPendingPromoCode } from "@/lib/pending-promo-code";
 import { BoardReturnLink } from "@/components/board/board-return-link";
+import { noRoleContinuePath } from "@/lib/auth-confirm-link";
 
 export const Route = createFileRoute("/login")({
   validateSearch: (s: Record<string, unknown>): { redirect?: string } => {
@@ -116,12 +117,17 @@ function LoginPage() {
     // won't match any route and renders blank. Fall back to a full-page
     // navigation in that case.
     const redirectTo = search.redirect ?? "";
-    if (prefix && redirectTo.startsWith(prefix)) {
+    // A confirmation link can send someone back to their own sign-up step
+    // (/signup/parent/..., /signup/coach...), so that prefix counts too.
+    if (prefix && (redirectTo.startsWith(prefix) || redirectTo.startsWith(`/signup${prefix}`))) {
       if (redirectTo.includes("?") || redirectTo.includes("#")) {
         window.location.assign(redirectTo);
       } else {
         navigate({ to: redirectTo });
       }
+    } else if (!role && noRoleContinuePath(redirectTo)) {
+      // Confirmed but not set up yet: finish the sign-up step they started.
+      window.location.assign(noRoleContinuePath(redirectTo)!);
     } else {
       navigate({ to: roleHome(role) });
     }

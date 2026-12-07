@@ -35,6 +35,8 @@ import {
 import { savePendingPromoCode, clearPendingPromoCode } from "@/lib/pending-promo-code";
 import { isCoachPaywallEnabled } from "@/lib/paywall-flag";
 import { BoardReturnLink } from "@/components/board/board-return-link";
+import { EmailSentPanel } from "@/components/signup/email-sent-panel";
+import { prepareEmailSignup } from "@/lib/signup-prepare.functions";
 
 const PENDING_INVITE_KEY = "gradus.pendingParentInvite";
 
@@ -86,6 +88,9 @@ function CoachSignupPage() {
   const [pendingAction, setPendingAction] = useState<PendingAction | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  // Set once the confirmation email is sent: the form is swapped out so it
+  // can't be submitted again (EmailSentPanel says why).
+  const [sentTo, setSentTo] = useState<string | null>(null);
   const [showAgreeHint, setShowAgreeHint] = useState(false);
 
   // Stash the URL-provided invite immediately so a signed-in user's auto-claim
@@ -172,6 +177,8 @@ function CoachSignupPage() {
     setLoading(true);
     try {
       stashPendingAccept();
+      // Newest sign-up wins over an unconfirmed account squatting on this email.
+      await prepareEmailSignup({ data: { email } }).catch(() => {});
       const { data: signUpData, error } = await supabase.auth.signUp({
         email,
         password,
@@ -183,7 +190,8 @@ function CoachSignupPage() {
       if (error) throw error;
       // If email confirmation is required, no session exists yet.
       if (!signUpData.session) {
-        toast.success("Check your email to confirm your account.");
+        setSentTo(email);
+        resetCaptcha();
         return;
       }
       // Wait for the auth client to fully hydrate the session before
@@ -294,104 +302,120 @@ function CoachSignupPage() {
           </div>
         )}
 
-        {/* Shared ToS gate — visible above both signup paths. */}
-        <div className="mb-6">
-          <label className="flex cursor-pointer items-start gap-2.5 text-sm text-text-secondary">
-            <Checkbox
-              checked={agreed}
-              onCheckedChange={(v) => {
-                setAgreed(v === true);
-                if (v === true) setShowAgreeHint(false);
-              }}
-              className="mt-0.5"
-              aria-label="Agree to Terms of Service and Privacy Policy"
-            />
-            <span>
-              I agree to the{" "}
-              <Link
-                to="/terms"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="font-medium text-accent-ink underline underline-offset-2"
-                onClick={(e) => e.stopPropagation()}
-              >
-                Gradus Terms of Service
-              </Link>{" "}
-              (v{CURRENT_TERMS_VERSION}) and{" "}
-              <Link
-                to="/privacy"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="font-medium text-accent-ink underline underline-offset-2"
-                onClick={(e) => e.stopPropagation()}
-              >
-                Privacy Policy
-              </Link>
-              .
-            </span>
-          </label>
-          {showAgreeHint && !agreed && (
-            <p className="mt-2 pl-7 text-sm text-destructive">
-              Please accept the Terms to continue.
-            </p>
-          )}
-        </div>
+        {sentTo ? (
+          <EmailSentPanel
+            email={sentTo}
+            onUseDifferentEmail={() => {
+              // Cleared, so tapping Continue again can't re-send to the
+              // same address and release the account just made.
+              setSentTo(null);
+              setEmail("");
+              setPassword("");
+              setError(null);
+            }}
+          />
+        ) : (
+          <>
+            {/* Shared ToS gate — visible above both signup paths. */}
+            <div className="mb-6">
+              <label className="flex cursor-pointer items-start gap-2.5 text-sm text-text-secondary">
+                <Checkbox
+                  checked={agreed}
+                  onCheckedChange={(v) => {
+                    setAgreed(v === true);
+                    if (v === true) setShowAgreeHint(false);
+                  }}
+                  className="mt-0.5"
+                  aria-label="Agree to Terms of Service and Privacy Policy"
+                />
+                <span>
+                  I agree to the{" "}
+                  <Link
+                    to="/terms"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="font-medium text-accent-ink underline underline-offset-2"
+                    onClick={(e) => e.stopPropagation()}
+                  >
+                    Gradus Terms of Service
+                  </Link>{" "}
+                  (v{CURRENT_TERMS_VERSION}) and{" "}
+                  <Link
+                    to="/privacy"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="font-medium text-accent-ink underline underline-offset-2"
+                    onClick={(e) => e.stopPropagation()}
+                  >
+                    Privacy Policy
+                  </Link>
+                  .
+                </span>
+              </label>
+              {showAgreeHint && !agreed && (
+                <p className="mt-2 pl-7 text-sm text-destructive">
+                  Please accept the Terms to continue.
+                </p>
+              )}
+            </div>
 
-        <Separator className="mb-6" />
+            <Separator className="mb-6" />
 
-        <form onSubmit={handleEmailSubmit} className="space-y-4" autoComplete="on">
-          <div className="space-y-2">
-            <Label htmlFor="email">Email</Label>
-            <Input
-              id="email"
-              name="email"
-              type="email"
-              autoComplete="email"
-              inputMode="email"
-              autoCapitalize="off"
-              autoCorrect="off"
-              spellCheck={false}
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              required
-            />
-          </div>
+            <form onSubmit={handleEmailSubmit} className="space-y-4" autoComplete="on">
+              <div className="space-y-2">
+                <Label htmlFor="email">Email</Label>
+                <Input
+                  id="email"
+                  name="email"
+                  type="email"
+                  autoComplete="email"
+                  inputMode="email"
+                  autoCapitalize="off"
+                  autoCorrect="off"
+                  spellCheck={false}
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  required
+                />
+              </div>
 
-          <div className="space-y-2">
-            <Label htmlFor="password">Password</Label>
-            <Input
-              id="password"
-              name="new-password"
-              type="password"
-              autoComplete="new-password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              required
-            />
-          </div>
+              <div className="space-y-2">
+                <Label htmlFor="password">Password</Label>
+                <Input
+                  id="password"
+                  name="new-password"
+                  type="password"
+                  autoComplete="new-password"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  required
+                />
+              </div>
 
-          {error && <p className="text-sm text-destructive">{error}</p>}
+              {error && <p className="text-sm text-destructive">{error}</p>}
 
-          <Button type="submit" className="w-full" disabled={loading}>
-            {loading ? "Creating account..." : "Continue"}
-          </Button>
-        </form>
+              <Button type="submit" className="w-full" disabled={loading}>
+                {loading ? "Creating account..." : "Continue"}
+              </Button>
+            </form>
 
-        <div className="my-6 flex items-center gap-3 text-xs uppercase tracking-wider text-text-tertiary">
-          <div className="h-px flex-1 bg-divider" />
-          or
-          <div className="h-px flex-1 bg-divider" />
-        </div>
+            <div className="my-6 flex items-center gap-3 text-xs uppercase tracking-wider text-text-tertiary">
+              <div className="h-px flex-1 bg-divider" />
+              or
+              <div className="h-px flex-1 bg-divider" />
+            </div>
 
-        <Button
-          type="button"
-          variant="outline"
-          className="w-full"
-          onClick={handleGoogle}
-          disabled={loading}
-        >
-          Continue with Google
-        </Button>
+            <Button
+              type="button"
+              variant="outline"
+              className="w-full"
+              onClick={handleGoogle}
+              disabled={loading}
+            >
+              Continue with Google
+            </Button>
+          </>
+        )}
 
         <Dialog
           open={captchaOpen}

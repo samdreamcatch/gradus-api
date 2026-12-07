@@ -187,6 +187,28 @@ describe("sweepDormantMinorAthletes", () => {
     expect(calls).toEqual(["tomb:a1:u-a1", "purge:a1", "auth:u-a1"]);
   });
 
+  it("releases the store rows before anything is removed, and stops there if that fails", async () => {
+    const due = { retention_notice_sent_at: iso(addDays(NOW, -40)) };
+    const ok = fakeAdmin({ athletes: [minor(due)], parent_profiles: [parent()] }, USERS);
+    const a = deps();
+    a.d.releaseStoreRows = async (id) => void a.calls.push(`release:${id}`);
+    await sweepDormantMinorAthletes(ok, { now: NOW, deps: a.d });
+    expect(a.calls).toEqual(["release:u-a1", "tomb:a1:u-a1", "purge:a1", "auth:u-a1"]);
+
+    const bad = fakeAdmin({ athletes: [minor(due)], parent_profiles: [parent()] }, USERS);
+    const b = deps();
+    b.d.releaseStoreRows = async () => {
+      throw new Error("store down");
+    };
+    expect(await sweepDormantMinorAthletes(bad, { now: NOW, deps: b.d })).toMatchObject({
+      deleted: 0,
+      failed: 1,
+    });
+    // The athlete is still there for the next sweep.
+    expect(b.calls).toEqual([]);
+    expect(bad.tables.athletes).toHaveLength(1);
+  });
+
   it("a parent-managed athlete with no login still leaves a tombstone", async () => {
     const admin = fakeAdmin(
       {

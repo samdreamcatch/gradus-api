@@ -327,7 +327,7 @@ export async function pauseForWithdrawal(
           external_id: a.id,
           event: "paused",
           received_at: now.toISOString(),
-          payload: { priorState: a.account_state ?? "active", via: opts.via } as Json,
+          payload: { priorState: a.account_state ?? "active", via: opts.via } as NonNullable<Json>,
         },
         { onConflict: "source,external_id" },
       );
@@ -507,7 +507,7 @@ export async function handleAppStoreNotification(
       environment: transaction.environment,
       appTransactionId: transaction.appTransactionId,
       signedDate: notification.signedDate ?? null,
-    } as Json,
+    } as NonNullable<Json>,
   });
   // 23505: a concurrent delivery of the same notification finished first; both applied the same thing.
   if (receipt.error && (receipt.error as { code?: string }).code !== "23505")
@@ -878,7 +878,7 @@ export async function restorePausedAthlete(
         external_id: exemptionId(athlete.id, d.environment, d.app_transaction_id),
         event: "restored",
         received_at: nowIso,
-        payload: { adminUserId: args.adminUserId, note: args.note } as Json,
+        payload: { adminUserId: args.adminUserId, note: args.note } as NonNullable<Json>,
       },
       { onConflict: "source,external_id" },
     );
@@ -944,7 +944,7 @@ export async function restorePausedAthlete(
       priorState: priorState ?? null,
       granted,
       downloads: downloads.map((d) => `${d.environment}:${d.app_transaction_id}`),
-    } as Json,
+    } as NonNullable<Json>,
   });
   if (logged.error) dbError(logged.error);
   if (overridden) {

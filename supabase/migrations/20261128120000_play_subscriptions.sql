@@ -17,7 +17,10 @@
 -- Service role only: the server writes it after reading Google, and reads it
 -- for the signed-in user. A deleted Gradus account leaves the row unbound
 -- (user_id null): the token stays, so a later account can claim it and
--- Admin → Billing still shows it.
+-- Admin → Billing still shows it. `user_id` names an auth user but carries no
+-- foreign key (the platform does not allow keys into the auth schema):
+-- `deleteAuthUser` (src/lib/auth-user-deletion.server.ts) unbinds the rows
+-- before it removes the user.
 --
 -- Additive. Safe to apply before or after the deploy that uses it.
 
@@ -29,7 +32,8 @@ CREATE TABLE IF NOT EXISTS public.play_subscriptions (
   superseded_by text,
   -- 'Test' when Google marks the purchase `testPurchase` (license testers).
   environment text NOT NULL CHECK (environment IN ('Production', 'Test')),
-  user_id uuid REFERENCES auth.users(id) ON DELETE SET NULL,
+  -- The auth user it belongs to. No foreign key: see the header.
+  user_id uuid,
   -- `obfuscatedExternalAccountId` of the purchase, whoever it names.
   account_token uuid,
   product_id text NOT NULL,
@@ -89,9 +93,9 @@ CREATE INDEX IF NOT EXISTS play_subscriptions_refused_idx
 CREATE INDEX IF NOT EXISTS play_subscriptions_linked_idx
   ON public.play_subscriptions (linked_purchase_token) WHERE linked_purchase_token IS NOT NULL;
 
+GRANT ALL ON public.play_subscriptions TO service_role;
 ALTER TABLE public.play_subscriptions ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON public.play_subscriptions FROM PUBLIC, anon, authenticated;
-GRANT ALL ON public.play_subscriptions TO service_role;
 
 -- Put a decision on a profile: its billing columns and the marks on the store
 -- rows behind it (App Store and Google Play) change together or not at all,
@@ -203,24 +207,9 @@ $$;
 REVOKE ALL ON FUNCTION public.commit_store_projection(text, uuid, jsonb, jsonb, jsonb) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.commit_store_projection(text, uuid, jsonb, jsonb, jsonb) TO service_role;
 
--- The reconcile job (src/lib/play-sync.server.ts): refused rows to revoke,
--- acknowledgements owed, replaced tokens to settle, lapsed rows, a daily
--- look at live rows, and the Voided Purchases backstop.
--- Same shape and credential as app-store-sync-every-15-min.
-DO $$ BEGIN PERFORM cron.unschedule('play-sync-every-15-min'); EXCEPTION WHEN OTHERS THEN NULL; END $$;
-
-SELECT cron.schedule(
-  'play-sync-every-15-min',
-  '7,22,37,52 * * * *',
-  $$
-  SELECT net.http_post(
-    url := 'https://project--d9b69d11-663e-4423-8783-c75a42c0e56f.lovable.app/api/public/hooks/play-sync',
-    headers := jsonb_build_object(
-      'Content-Type', 'application/json',
-      'apikey', (SELECT decrypted_secret FROM vault.decrypted_secrets WHERE name = 'email_queue_service_role_key')
-    ),
-    body := '{}'::jsonb,
-    timeout_milliseconds := 55000
-  );
-  $$
-);
+-- The reconcile job (src/lib/play-sync.server.ts, POST
+-- /api/public/hooks/play-sync) is NOT scheduled here, for the same reason as
+-- the App Store sweep (20261126120000). It retries refund revokes and
+-- acknowledgements and backs up missed notifications, so it must be running
+-- hourly before Google Play billing is switched on: a purchase whose first
+-- acknowledgement fails is refunded by Google after three days.
