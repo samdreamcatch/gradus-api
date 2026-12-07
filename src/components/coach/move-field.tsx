@@ -1,5 +1,6 @@
 import { Fragment, useEffect, useRef, useState } from "react";
 import { cn } from "@/lib/utils";
+import { PlanMarkdown } from "@/components/plan-markdown";
 
 interface BaseProps {
   label: string;
@@ -26,6 +27,8 @@ interface TextFieldProps extends BaseProps {
 interface TextareaFieldProps extends BaseProps {
   kind: "textarea";
   rows?: number;
+  /** Show the value formatted (a plan's notes: the app's editor writes Markdown). */
+  markdown?: boolean;
 }
 interface SelectFieldProps extends BaseProps {
   kind: "select";
@@ -125,7 +128,11 @@ export function MoveField(props: MoveFieldProps) {
           }
         >
           {value ? (
-            <span className="whitespace-pre-wrap break-words">{value}</span>
+            props.kind === "textarea" && props.markdown ? (
+              <PlanMarkdown text={value} />
+            ) : (
+              <span className="whitespace-pre-wrap break-words">{value}</span>
+            )
           ) : (
             <span className="text-text-disabled italic text-slate-500">
               {placeholder ?? "Tap to add"}

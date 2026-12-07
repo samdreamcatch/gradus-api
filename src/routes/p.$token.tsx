@@ -14,6 +14,8 @@ import {
   type SharedPlanDTO,
   type SharedPlanMoveDTO,
 } from "@/lib/plan-share.functions";
+import { PlanMarkdown } from "@/components/plan-markdown";
+import { plainMarkdown } from "@/lib/plain-markdown";
 
 const SITE_ORIGIN = "https://gradus.training";
 
@@ -27,7 +29,8 @@ export const Route = createFileRoute("/p/$token")({
       };
     }
     const title = `${plan.title} — join me on Gradus`;
-    const description = plan.notes?.trim() || `A ${plan.moves.length}-move workout on Gradus.`;
+    const description =
+      plainMarkdown(plan.notes ?? "") || `A ${plan.moves.length}-move workout on Gradus.`;
     const url = `${SITE_ORIGIN}/p/${params.token}`;
     return {
       meta: [
@@ -97,9 +100,10 @@ function SharedPlanPage() {
             {plan.title}
           </h1>
           {plan.notes ? (
-            <p className="mx-auto mt-3 max-w-lg text-[15px] leading-relaxed text-text-secondary">
-              {plan.notes}
-            </p>
+            <PlanMarkdown
+              text={plan.notes}
+              className="mx-auto mt-3 max-w-lg text-left text-[15px] leading-relaxed text-text-secondary"
+            />
           ) : null}
         </div>
 

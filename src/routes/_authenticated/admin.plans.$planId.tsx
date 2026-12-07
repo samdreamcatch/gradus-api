@@ -5,6 +5,7 @@ import { getAdminPlanDetail } from "@/lib/admin.functions";
 import { Eyebrow } from "@/components/ui/eyebrow";
 import { Tag } from "@/components/ui/tag";
 import { stateLabel } from "@/lib/session-states";
+import { PlanMarkdown } from "@/components/plan-markdown";
 
 export const Route = createFileRoute("/_authenticated/admin/plans/$planId")({
   component: AdminPlanDetail,
@@ -58,9 +59,7 @@ function AdminPlanDetail() {
           {data.plan.notes && (
             <section className="rounded-xl border border-divider bg-card p-4">
               <h2 className="font-display text-h3 text-text-primary">Notes</h2>
-              <p className="mt-1 whitespace-pre-wrap text-sm text-text-secondary">
-                {data.plan.notes}
-              </p>
+              <PlanMarkdown text={data.plan.notes} className="mt-1 text-sm text-text-secondary" />
             </section>
           )}
 
