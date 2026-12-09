@@ -129,6 +129,7 @@ import "../src/routes/api/v1/plans/$id/sessions/index";
 import "../src/routes/api/v1/plans/$id/sessions/summary";
 import "../src/routes/api/v1/voice/transcribe";
 import "../src/routes/api/v1/voice/build-plan";
+import "../src/routes/api/v1/ai/build-plan";
 import "../src/routes/api/v1/plans/$id/share-token";
 import "../src/routes/api/v1/plans/$id/copies/index";
 import "../src/routes/api/v1/plans/$id/copies/update";

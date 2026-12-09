@@ -14946,6 +14946,332 @@
         }
       }
     },
+    "/api/v1/ai/build-plan": {
+      "post": {
+        "operationId": "aiBuildPlan",
+        "summary": "Build or edit a plan from typed notes, a document, audio or video",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "source": {
+                    "type": "string",
+                    "enum": [
+                      "text",
+                      "document",
+                      "audio",
+                      "video"
+                    ]
+                  },
+                  "mode": {
+                    "type": "string",
+                    "enum": [
+                      "create",
+                      "edit"
+                    ]
+                  },
+                  "planId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "file": {
+                    "type": "string",
+                    "format": "binary"
+                  },
+                  "text": {
+                    "type": "string",
+                    "maxLength": 60000
+                  }
+                },
+                "required": [
+                  "source",
+                  "mode"
+                ]
+              },
+              "encoding": {
+                "file": {
+                  "contentType": "application/octet-stream"
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "planId": {
+                      "type": "string"
+                    },
+                    "transcript": {
+                      "type": "string"
+                    },
+                    "touched": {
+                      "type": "object",
+                      "properties": {
+                        "plan": {
+                          "type": "object",
+                          "properties": {
+                            "title": {
+                              "type": "boolean"
+                            },
+                            "athleteId": {
+                              "type": "boolean"
+                            },
+                            "notes": {
+                              "type": "boolean"
+                            }
+                          }
+                        },
+                        "moves": {
+                          "type": "object",
+                          "additionalProperties": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          }
+                        },
+                        "newMoveIds": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
+                        "transcript": {
+                          "type": "string"
+                        },
+                        "sources": {
+                          "type": "object",
+                          "properties": {
+                            "plan": {
+                              "type": "object",
+                              "properties": {
+                                "title": {
+                                  "type": "object",
+                                  "properties": {
+                                    "quote": {
+                                      "type": "string"
+                                    },
+                                    "start": {
+                                      "type": "integer"
+                                    },
+                                    "end": {
+                                      "type": "integer"
+                                    }
+                                  },
+                                  "required": [
+                                    "quote",
+                                    "start",
+                                    "end"
+                                  ]
+                                },
+                                "athleteId": {
+                                  "type": "object",
+                                  "properties": {
+                                    "quote": {
+                                      "type": "string"
+                                    },
+                                    "start": {
+                                      "type": "integer"
+                                    },
+                                    "end": {
+                                      "type": "integer"
+                                    }
+                                  },
+                                  "required": [
+                                    "quote",
+                                    "start",
+                                    "end"
+                                  ]
+                                },
+                                "notes": {
+                                  "type": "object",
+                                  "properties": {
+                                    "quote": {
+                                      "type": "string"
+                                    },
+                                    "start": {
+                                      "type": "integer"
+                                    },
+                                    "end": {
+                                      "type": "integer"
+                                    }
+                                  },
+                                  "required": [
+                                    "quote",
+                                    "start",
+                                    "end"
+                                  ]
+                                }
+                              }
+                            },
+                            "moves": {
+                              "type": "object",
+                              "additionalProperties": {
+                                "type": "object",
+                                "properties": {
+                                  "name": {
+                                    "type": "object",
+                                    "properties": {
+                                      "quote": {
+                                        "type": "string"
+                                      },
+                                      "start": {
+                                        "type": "integer"
+                                      },
+                                      "end": {
+                                        "type": "integer"
+                                      }
+                                    },
+                                    "required": [
+                                      "quote",
+                                      "start",
+                                      "end"
+                                    ]
+                                  },
+                                  "description": {
+                                    "type": "object",
+                                    "properties": {
+                                      "quote": {
+                                        "type": "string"
+                                      },
+                                      "start": {
+                                        "type": "integer"
+                                      },
+                                      "end": {
+                                        "type": "integer"
+                                      }
+                                    },
+                                    "required": [
+                                      "quote",
+                                      "start",
+                                      "end"
+                                    ]
+                                  },
+                                  "cue": {
+                                    "type": "object",
+                                    "properties": {
+                                      "quote": {
+                                        "type": "string"
+                                      },
+                                      "start": {
+                                        "type": "integer"
+                                      },
+                                      "end": {
+                                        "type": "integer"
+                                      }
+                                    },
+                                    "required": [
+                                      "quote",
+                                      "start",
+                                      "end"
+                                    ]
+                                  },
+                                  "why": {
+                                    "type": "object",
+                                    "properties": {
+                                      "quote": {
+                                        "type": "string"
+                                      },
+                                      "start": {
+                                        "type": "integer"
+                                      },
+                                      "end": {
+                                        "type": "integer"
+                                      }
+                                    },
+                                    "required": [
+                                      "quote",
+                                      "start",
+                                      "end"
+                                    ]
+                                  },
+                                  "target": {
+                                    "type": "object",
+                                    "properties": {
+                                      "quote": {
+                                        "type": "string"
+                                      },
+                                      "start": {
+                                        "type": "integer"
+                                      },
+                                      "end": {
+                                        "type": "integer"
+                                      }
+                                    },
+                                    "required": [
+                                      "quote",
+                                      "start",
+                                      "end"
+                                    ]
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        }
+                      },
+                      "required": [
+                        "plan",
+                        "moves",
+                        "newMoveIds"
+                      ]
+                    },
+                    "unresolvedAthleteName": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "appliedMoveCount": {
+                      "type": "integer"
+                    },
+                    "droppedMoveCount": {
+                      "type": "integer"
+                    },
+                    "aiFailed": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "planId",
+                    "transcript",
+                    "touched",
+                    "unresolvedAthleteName",
+                    "appliedMoveCount",
+                    "droppedMoveCount",
+                    "aiFailed"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/plans/{id}/share-token": {
       "post": {
         "operationId": "createPlanShareToken",
