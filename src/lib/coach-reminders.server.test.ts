@@ -1,8 +1,10 @@
 import { describe, expect, it } from "bun:test";
 import {
+  dismissDraftReminders,
   draftMessage,
   draftStageDue,
   newYorkClock,
+  payoutFlagEmail,
   payoutMessage,
   payoutStageDue,
   runCoachReminders,
@@ -26,17 +28,18 @@ describe("the clock", () => {
 });
 
 describe("draft reminder timing", () => {
-  it("nothing before 3 days; the first at 3; the second at 10; then never", () => {
-    expect(draftStageDue(2.9 * DAY, new Set())).toBeNull();
-    expect(draftStageDue(3 * DAY, new Set())).toBe(1);
-    expect(draftStageDue(5 * DAY, new Set([1]))).toBeNull();
-    expect(draftStageDue(10 * DAY, new Set([1]))).toBe(2);
-    expect(draftStageDue(40 * DAY, new Set([1, 2]))).toBeNull();
+  it("once a week after the last edit: 7, 14, 21 days, with no end", () => {
+    expect(draftStageDue(6.9 * DAY, new Set())).toBeNull();
+    expect(draftStageDue(7 * DAY, new Set())).toBe(1);
+    expect(draftStageDue(10 * DAY, new Set([1]))).toBeNull();
+    expect(draftStageDue(14 * DAY, new Set([1]))).toBe(2);
+    expect(draftStageDue(70 * DAY, new Set([1, 2]))).toBe(10);
   });
 
-  it("a draft first seen past 10 days gets only the second, once", () => {
-    expect(draftStageDue(30 * DAY, new Set())).toBe(2);
-    expect(draftStageDue(31 * DAY, new Set([2]))).toBeNull();
+  it("a missed week isn't made up; dismissed means none", () => {
+    expect(draftStageDue(30 * DAY, new Set())).toBe(4);
+    expect(draftStageDue(31 * DAY, new Set([4]))).toBeNull();
+    expect(draftStageDue(14 * DAY, new Set([1]), true)).toBeNull();
   });
 });
 
@@ -51,25 +54,20 @@ describe("payout reminder timing", () => {
       hour,
     });
 
-  it("the first goes out any daytime hour, not at night", () => {
-    expect(due(0, 0, 16)).toBe(1);
-    expect(due(0, 0, 8)).toBe(1);
-    expect(due(0, 0, 22)).toBeNull();
-    expect(due(0, 0, 6)).toBeNull();
+  it("the first 24 hours after the first waiting sale, any daytime hour, not at night", () => {
+    expect(due(0, 0.5, 16)).toBeNull();
+    expect(due(0, 1, 16)).toBe(1);
+    expect(due(0, 1, 8)).toBe(1);
+    expect(due(0, 1, 22)).toBeNull();
+    expect(due(0, 1, 6)).toBeNull();
   });
 
-  it("then 2 and 7 days after the first waiting sale, mornings only", () => {
-    expect(due(1, 1)).toBeNull();
-    expect(due(1, 2)).toBe(2);
-    expect(due(1, 2, 16)).toBeNull();
-    expect(due(2, 6)).toBeNull();
-    expect(due(2, 7)).toBe(3);
-  });
-
-  it("then weekly after the last one", () => {
-    expect(due(3, 10, 10, 6)).toBeNull();
-    expect(due(3, 14, 10, 7)).toBe(4);
-    expect(due(4, 21, 10, 7)).toBe(5);
+  it("then every 7 days after the last one, mornings only, with no maximum", () => {
+    expect(due(1, 3, 10, 2)).toBeNull();
+    expect(due(1, 8, 10, 7)).toBe(2);
+    expect(due(1, 8, 16, 7)).toBeNull();
+    expect(due(2, 15, 10, 7)).toBe(3);
+    expect(due(30, 211, 10, 7)).toBe(31);
   });
 });
 
@@ -124,7 +122,7 @@ function fakeAdmin(tables: Record<string, any[]>, tiers: Record<string, string> 
       if (insertRow) {
         const key = (r: any) =>
           [r.coach_id, r.kind, r.plan_id ?? "", r.anchor_at, r.stage].join("|");
-        if (all.some((r) => key(r) === key(insertRow))) {
+        if (table === "coach_reminders_sent" && all.some((r) => key(r) === key(insertRow))) {
           return { data: null, error: { code: "23505" } };
         }
         all.push({ ...insertRow, sent_at: MORNING.toISOString() });
@@ -180,10 +178,10 @@ describe("a run", () => {
       {
         coach_profiles: [coach("c1")],
         plans: [
-          draft("p1", "c1", "Spins Starter", 4),
-          draft("p2", "c1", "Jumps", 12),
+          draft("p1", "c1", "Spins Starter", 8),
+          draft("p2", "c1", "Jumps", 15),
           draft("p3", "c1", "Untitled plan", 20), // never started: no reminder
-          draft("p4", "c1", "Edges", 1), // too recent
+          draft("p4", "c1", "Edges", 3), // not a week yet
         ],
         plan_moves: [],
         plan_purchases: [],
@@ -191,7 +189,7 @@ describe("a run", () => {
       },
       { c1: "coach_pro" },
     );
-    expect(await run(admin)).toEqual({ drafts: 1, payouts: 0 });
+    expect(await run(admin)).toEqual({ drafts: 1, payouts: 0, flags: 0 });
     expect(inbox).toHaveLength(1);
     expect(inbox[0].p_user_ids).toEqual(["user-c1"]);
     expect(inbox[0].p_title).toBe("Finish your plans");
@@ -204,6 +202,7 @@ describe("a run", () => {
     expect(await run(admin, new Date(MORNING.getTime() + 60 * 60 * 1000))).toEqual({
       drafts: 0,
       payouts: 0,
+      flags: 0,
     });
   });
 
@@ -211,8 +210,8 @@ describe("a run", () => {
     const started = fakeAdmin(
       {
         coach_profiles: [coach("c1")],
-        plans: [draft("p1", "c1", "Untitled plan", 5)],
-        plan_moves: [{ plan_id: "p1", created_at: ago(5) }],
+        plans: [draft("p1", "c1", "Untitled plan", 8)],
+        plan_moves: [{ plan_id: "p1", created_at: ago(8) }],
         coach_reminders_sent: [],
       },
       { c1: "coach_pro" },
@@ -220,7 +219,7 @@ describe("a run", () => {
     expect((await run(started.admin)).drafts).toBe(1);
     const basic = fakeAdmin({
       coach_profiles: [coach("c1")],
-      plans: [draft("p1", "c1", "Spins", 5)],
+      plans: [draft("p1", "c1", "Spins", 8)],
       coach_reminders_sent: [],
     });
     expect((await run(basic.admin)).drafts).toBe(0);
@@ -230,15 +229,15 @@ describe("a run", () => {
     const { admin, tables } = fakeAdmin(
       {
         coach_profiles: [coach("c1")],
-        plans: [draft("p1", "c1", "Spins", 3)],
+        plans: [draft("p1", "c1", "Spins", 7)],
         coach_reminders_sent: [],
       },
       { c1: "coach_pro" },
     );
     await run(admin);
-    // Edited again and left 3 more days: reminded again for the new edit.
+    // Edited again and left a week: reminded again for the new edit.
     tables.plans[0].updated_at = ago(0);
-    const later = new Date(MORNING.getTime() + 3 * DAY);
+    const later = new Date(MORNING.getTime() + 7 * DAY);
     expect((await run(admin, later)).drafts).toBe(1);
     expect(tables.coach_reminders_sent).toHaveLength(2);
   });
@@ -247,19 +246,23 @@ describe("a run", () => {
     const { admin, inbox, tables } = fakeAdmin({
       coach_profiles: [coach("c1")],
       plans: [],
-      plan_purchases: [sale("c1", 2499, 0.1), sale("c1", 2499, 0.05)],
+      plan_purchases: [sale("c1", 2499, 0.5), sale("c1", 2499, 0.05)],
       coach_reminders_sent: [],
     });
-    expect((await run(admin)).payouts).toBe(1);
+    // Not 24 hours yet: nothing.
+    expect((await run(admin)).payouts).toBe(0);
+    // A day in: the first.
+    const first = new Date(MORNING.getTime() + 1 * DAY);
+    expect((await run(admin, first)).payouts).toBe(1);
     expect(inbox[0].p_title).toBe("You made a sale!");
     expect(inbox[0].p_body).toContain("$49.98");
-    // Two days later, in the morning: the second.
-    const second = new Date(MORNING.getTime() + 2 * DAY);
-    expect((await run(admin, second)).payouts).toBe(1);
+    // Two days after that: nothing yet; a week after it, in the morning: the second.
+    expect((await run(admin, new Date(first.getTime() + 2 * DAY))).payouts).toBe(0);
+    expect((await run(admin, new Date(first.getTime() + 7 * DAY))).payouts).toBe(1);
     expect(inbox[1].p_title).toBe("Your earnings are waiting");
     // Payouts set up: nothing more.
     tables.coach_profiles[0] = coach("c1", true);
-    expect((await run(admin, new Date(MORNING.getTime() + 7 * DAY))).payouts).toBe(0);
+    expect((await run(admin, new Date(first.getTime() + 14 * DAY))).payouts).toBe(0);
   });
 
   it("sends nothing at night, and nothing to a suspended seller", async () => {
@@ -270,12 +273,77 @@ describe("a run", () => {
     expect(await run(night.admin, new Date("2026-12-01T07:00:00Z"))).toEqual({
       drafts: 0,
       payouts: 0,
+      flags: 0,
     });
     const suspended = fakeAdmin({
       coach_profiles: [coach("c1")],
-      plan_purchases: [sale("c1", 2499, 0)],
+      plan_purchases: [sale("c1", 2499, 2)],
       seller_suspensions: [{ coach_id: "c1" }],
     });
     expect((await run(suspended.admin)).payouts).toBe(0);
+  });
+
+  it("clearing a draft reminder stops that draft's reminders until it's edited again", async () => {
+    const { admin, tables } = fakeAdmin(
+      {
+        coach_profiles: [coach("c1")],
+        plans: [draft("p1", "c1", "Spins", 7)],
+        coach_reminders_sent: [],
+      },
+      { c1: "coach_pro" },
+    );
+    expect((await run(admin)).drafts).toBe(1);
+    await dismissDraftReminders(admin, "user-c1", MORNING);
+    expect(tables.coach_reminders_sent.some((r: any) => r.kind === "draft_dismissed")).toBe(true);
+    // A week on: dismissed, so nothing.
+    expect((await run(admin, new Date(MORNING.getTime() + 7 * DAY))).drafts).toBe(0);
+    // Edited, then a week idle: reminders start again.
+    const edited = new Date(MORNING.getTime() + 8 * DAY);
+    tables.plans[0].updated_at = edited.toISOString();
+    expect((await run(admin, new Date(edited.getTime() + 7 * DAY))).drafts).toBe(1);
+  });
+
+  it("money waiting over a month flags the coach to support once, and reminders carry on", async () => {
+    const { admin, tables } = fakeAdmin({
+      coach_profiles: [coach("c1")],
+      plan_purchases: [sale("c1", 2499, 31)],
+      coach_reminders_sent: [],
+      email_send_log: [],
+    });
+    const first = await run(admin);
+    expect(first.flags).toBe(1);
+    expect(first.payouts).toBe(1);
+    expect(tables.email_send_log).toHaveLength(1);
+    expect(tables.email_send_log[0].recipient_email).toBe("support@gradussports.com");
+    // The next week: another reminder, but no second email.
+    const next = await run(admin, new Date(MORNING.getTime() + 7 * DAY));
+    expect(next).toEqual({ drafts: 0, payouts: 1, flags: 0 });
+    expect(tables.email_send_log).toHaveLength(1);
+  });
+
+  it("not flagged inside a month", async () => {
+    const { admin } = fakeAdmin({
+      coach_profiles: [coach("c1")],
+      plan_purchases: [sale("c1", 2499, 29)],
+      coach_reminders_sent: [],
+    });
+    expect((await run(admin)).flags).toBe(0);
+  });
+});
+
+describe("the support email", () => {
+  it("names the coach, how long and how much", () => {
+    const { subject, lines } = payoutFlagEmail({
+      coachName: "Tami Taylor",
+      coachEmail: "tami@example.com",
+      coachId: "c1",
+      waitingCents: 4998,
+      sales: 2,
+      waitingSince: ago(31),
+      now: MORNING,
+    });
+    expect(subject).toBe("Coach waiting on payouts for 31 days: Tami Taylor");
+    expect(lines.join("\n")).toContain("$49.98 from 2 sales");
+    expect(lines.join("\n")).toContain("tami@example.com");
   });
 });
