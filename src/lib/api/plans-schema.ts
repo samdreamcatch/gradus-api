@@ -465,6 +465,18 @@ export const voiceBuildInput = z.object({
   planId: z.string().uuid().optional(),
 });
 
+/**
+ * "Build from" (`POST /ai/build-plan`): `source` says what was sent. `text` needs the
+ * `text` field; `document`, `audio` and `video` need the `file` part.
+ */
+export const aiBuildInput = z.object({
+  source: z.enum(["text", "document", "audio", "video"]),
+  mode: z.enum(["create", "edit"]),
+  planId: z.string().uuid().optional(),
+  file: binaryPart.optional(),
+  text: z.string().max(60_000).optional(),
+});
+
 export const transcriptSchema = z.object({ text: z.string() });
 
 const fieldSourceSchema = z.object({

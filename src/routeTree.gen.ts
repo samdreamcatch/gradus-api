@@ -173,6 +173,7 @@ import { Route as ApiPublicWebhooksStripeMarketplaceRouteImport } from './routes
 import { Route as ApiV1AdultAthleteGoalsRouteImport } from './routes/api/v1/adult-athlete/goals'
 import { Route as ApiV1AdultAthleteInviteCodeRouteImport } from './routes/api/v1/adult-athlete/invite-code'
 import { Route as ApiV1AdultAthleteOnboardingRouteImport } from './routes/api/v1/adult-athlete/onboarding'
+import { Route as ApiV1AiBuildPlanRouteImport } from './routes/api/v1/ai/build-plan'
 import { Route as ApiV1AnalyticsEventsRouteImport } from './routes/api/v1/analytics/events'
 import { Route as ApiV1AthleteMeRouteImport } from './routes/api/v1/athlete/me'
 import { Route as ApiV1AthleteMovesRouteImport } from './routes/api/v1/athlete/moves'
@@ -1359,6 +1360,11 @@ const ApiV1AdultAthleteOnboardingRoute =
     path: '/api/v1/adult-athlete/onboarding',
     getParentRoute: () => rootRouteImport,
   } as any)
+const ApiV1AiBuildPlanRoute = ApiV1AiBuildPlanRouteImport.update({
+  id: '/api/v1/ai/build-plan',
+  path: '/api/v1/ai/build-plan',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiV1AnalyticsEventsRoute = ApiV1AnalyticsEventsRouteImport.update({
   id: '/api/v1/analytics/events',
   path: '/api/v1/analytics/events',
@@ -2974,6 +2980,7 @@ export interface FileRoutesByFullPath {
   '/api/v1/adult-athlete/goals': typeof ApiV1AdultAthleteGoalsRoute
   '/api/v1/adult-athlete/invite-code': typeof ApiV1AdultAthleteInviteCodeRoute
   '/api/v1/adult-athlete/onboarding': typeof ApiV1AdultAthleteOnboardingRoute
+  '/api/v1/ai/build-plan': typeof ApiV1AiBuildPlanRoute
   '/api/v1/analytics/events': typeof ApiV1AnalyticsEventsRoute
   '/api/v1/athlete/me': typeof ApiV1AthleteMeRoute
   '/api/v1/athlete/moves': typeof ApiV1AthleteMovesRoute
@@ -3396,6 +3403,7 @@ export interface FileRoutesByTo {
   '/api/v1/adult-athlete/goals': typeof ApiV1AdultAthleteGoalsRoute
   '/api/v1/adult-athlete/invite-code': typeof ApiV1AdultAthleteInviteCodeRoute
   '/api/v1/adult-athlete/onboarding': typeof ApiV1AdultAthleteOnboardingRoute
+  '/api/v1/ai/build-plan': typeof ApiV1AiBuildPlanRoute
   '/api/v1/analytics/events': typeof ApiV1AnalyticsEventsRoute
   '/api/v1/athlete/me': typeof ApiV1AthleteMeRoute
   '/api/v1/athlete/moves': typeof ApiV1AthleteMovesRoute
@@ -3826,6 +3834,7 @@ export interface FileRoutesById {
   '/api/v1/adult-athlete/goals': typeof ApiV1AdultAthleteGoalsRoute
   '/api/v1/adult-athlete/invite-code': typeof ApiV1AdultAthleteInviteCodeRoute
   '/api/v1/adult-athlete/onboarding': typeof ApiV1AdultAthleteOnboardingRoute
+  '/api/v1/ai/build-plan': typeof ApiV1AiBuildPlanRoute
   '/api/v1/analytics/events': typeof ApiV1AnalyticsEventsRoute
   '/api/v1/athlete/me': typeof ApiV1AthleteMeRoute
   '/api/v1/athlete/moves': typeof ApiV1AthleteMovesRoute
@@ -4256,6 +4265,7 @@ export interface FileRouteTypes {
     | '/api/v1/adult-athlete/goals'
     | '/api/v1/adult-athlete/invite-code'
     | '/api/v1/adult-athlete/onboarding'
+    | '/api/v1/ai/build-plan'
     | '/api/v1/analytics/events'
     | '/api/v1/athlete/me'
     | '/api/v1/athlete/moves'
@@ -4678,6 +4688,7 @@ export interface FileRouteTypes {
     | '/api/v1/adult-athlete/goals'
     | '/api/v1/adult-athlete/invite-code'
     | '/api/v1/adult-athlete/onboarding'
+    | '/api/v1/ai/build-plan'
     | '/api/v1/analytics/events'
     | '/api/v1/athlete/me'
     | '/api/v1/athlete/moves'
@@ -5107,6 +5118,7 @@ export interface FileRouteTypes {
     | '/api/v1/adult-athlete/goals'
     | '/api/v1/adult-athlete/invite-code'
     | '/api/v1/adult-athlete/onboarding'
+    | '/api/v1/ai/build-plan'
     | '/api/v1/analytics/events'
     | '/api/v1/athlete/me'
     | '/api/v1/athlete/moves'
@@ -5452,6 +5464,7 @@ export interface RootRouteChildren {
   ApiV1AdultAthleteGoalsRoute: typeof ApiV1AdultAthleteGoalsRoute
   ApiV1AdultAthleteInviteCodeRoute: typeof ApiV1AdultAthleteInviteCodeRoute
   ApiV1AdultAthleteOnboardingRoute: typeof ApiV1AdultAthleteOnboardingRoute
+  ApiV1AiBuildPlanRoute: typeof ApiV1AiBuildPlanRoute
   ApiV1AnalyticsEventsRoute: typeof ApiV1AnalyticsEventsRoute
   ApiV1AthleteMeRoute: typeof ApiV1AthleteMeRoute
   ApiV1AthleteMovesRoute: typeof ApiV1AthleteMovesRoute
@@ -6861,6 +6874,13 @@ declare module '@tanstack/react-router' {
       path: '/api/v1/adult-athlete/onboarding'
       fullPath: '/api/v1/adult-athlete/onboarding'
       preLoaderRoute: typeof ApiV1AdultAthleteOnboardingRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/v1/ai/build-plan': {
+      id: '/api/v1/ai/build-plan'
+      path: '/api/v1/ai/build-plan'
+      fullPath: '/api/v1/ai/build-plan'
+      preLoaderRoute: typeof ApiV1AiBuildPlanRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/v1/analytics/events': {
@@ -9103,6 +9123,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiV1AdultAthleteGoalsRoute: ApiV1AdultAthleteGoalsRoute,
   ApiV1AdultAthleteInviteCodeRoute: ApiV1AdultAthleteInviteCodeRoute,
   ApiV1AdultAthleteOnboardingRoute: ApiV1AdultAthleteOnboardingRoute,
+  ApiV1AiBuildPlanRoute: ApiV1AiBuildPlanRoute,
   ApiV1AnalyticsEventsRoute: ApiV1AnalyticsEventsRoute,
   ApiV1AthleteMeRoute: ApiV1AthleteMeRoute,
   ApiV1AthleteMovesRoute: ApiV1AthleteMovesRoute,
