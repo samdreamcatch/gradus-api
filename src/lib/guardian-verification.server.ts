@@ -327,7 +327,7 @@ export async function recordParentVerification(
     external_id: args.transactionId,
     event: args.event,
     received_at: now.toISOString(),
-    payload: (args.payload ?? {}) as Json,
+    payload: (args.payload ?? {}) as NonNullable<Json>,
   });
   if (receipt.error) {
     if ((receipt.error as { code?: string }).code === "23505") {
@@ -718,7 +718,7 @@ export async function grantGuardianConsent(
       parent_id: args.parentId,
       scope,
       method: args.method,
-      evidence: (args.evidence ?? {}) as Json,
+      evidence: (args.evidence ?? {}) as NonNullable<Json>,
       granted_at: (args.now ?? new Date()).toISOString(),
     })),
   );
@@ -762,6 +762,8 @@ export async function getAthleteAccountStateForUser(
 
 export interface SweepDeps {
   purgeAthlete: (athleteId: string) => Promise<void>;
+  /** Unbind the account's store rows first, so a failure here leaves the athlete for the next sweep. */
+  releaseStoreRows?: (userId: string) => Promise<void>;
   deleteAuthUser: (userId: string) => Promise<void>;
 }
 
@@ -841,6 +843,7 @@ export async function sweepProvisionalAthletes(
   let failed = 0;
   for (const row of rows) {
     try {
+      if (row.user_id) await deps.releaseStoreRows?.(row.user_id);
       await deps.purgeAthlete(row.id);
       if (row.user_id) await deps.deleteAuthUser(row.user_id);
       deleted += 1;
@@ -859,6 +862,10 @@ async function defaultSweepDeps(): Promise<SweepDeps> {
   ]);
   return {
     purgeAthlete,
+    releaseStoreRows: async (userId) => {
+      const { releaseStoreRowsForUser } = await import("./auth-user-deletion.server");
+      await releaseStoreRowsForUser(supabaseAdmin, userId);
+    },
     deleteAuthUser: async (userId) => {
       // Same tombstone `deleteAccountForUser` leaves, so the deletion is on
       // record without the account's email (never collected for the sweep).
@@ -866,8 +873,8 @@ async function defaultSweepDeps(): Promise<SweepDeps> {
         .from("deleted_accounts")
         .insert({ user_id: userId, role: "athlete", initiated_by: "retention" });
       if (tomb.error) console.error("[verification] sweep tombstone failed", tomb.error);
-      const { error } = await supabaseAdmin.auth.admin.deleteUser(userId);
-      if (error) throw new Error(error.message);
+      const { deleteAuthUser } = await import("./auth-user-deletion.server");
+      await deleteAuthUser(supabaseAdmin, userId);
     },
   };
 }

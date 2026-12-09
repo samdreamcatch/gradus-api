@@ -3,6 +3,7 @@ import { defineApiRoute } from "@/lib/api/define-route";
 import { requireContext } from "@/lib/api/auth";
 import { okSchema } from "@/lib/api/onboarding-schema";
 import { notificationsPageSchema } from "@/lib/api/notifications-schema";
+import { dismissDraftReminders } from "@/lib/coach-reminders.server";
 import {
   clearAllNotifications,
   getNotificationsPage,
@@ -42,8 +43,10 @@ export const Route = createFileRoute("/api/v1/notifications/")({
         summary: "Clear every notification in the caller's inbox",
         output: okSchema,
         handler: async ({ ctx }) => {
-          const { userId, supabase } = requireContext(ctx);
-          return clearAllNotifications({ userId, supabase });
+          const { userId, supabase, admin } = requireContext(ctx);
+          return clearAllNotifications({ userId, supabase }, () =>
+            dismissDraftReminders(admin, userId),
+          );
         },
       }),
     },

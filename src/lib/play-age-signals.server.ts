@@ -213,7 +213,7 @@ export async function importPlayRevocations(
           external_id: `${row.installId}|${row.revokedAt}`,
           event: "revoked_install",
           received_at: now.toISOString(),
-          payload: { adminUserId: deps.adminUserId ?? null, installId: row.installId } as Json,
+          payload: { adminUserId: deps.adminUserId ?? null, installId: row.installId } as NonNullable<Json>,
         },
         { onConflict: "source,external_id", ignoreDuplicates: true },
       )

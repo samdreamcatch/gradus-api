@@ -1,5 +1,6 @@
-// Keep every App Store plan's profile right (PRD §6.8 B 7) — called by pg_cron
-// every 15 minutes (migration 20261126120000). Same credential as the other
+// Keep every App Store plan's profile right (PRD §6.8 B 7) — meant to run once
+// an hour; not scheduled yet (Lovable won't apply a vault-reading cron, see
+// migration 20261126120000). Same credential as the other
 // hooks: the service role key (src/lib/cron-auth.ts).
 
 import { createFileRoute } from "@tanstack/react-router";

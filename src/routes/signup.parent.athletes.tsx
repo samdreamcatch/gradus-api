@@ -13,6 +13,8 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/component
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { PromoCodeField } from "@/components/signup/promo-code-field";
 import { savePendingPromoCode } from "@/lib/pending-promo-code";
+import { supabase } from "@/integrations/supabase/client";
+import { clearPendingParentInvite, readPendingParentInvite } from "@/lib/pending-parent-invite";
 import { ParentVerificationStep } from "@/components/consent/parent-verification-step";
 import { DirectNotice } from "@/components/consent/direct-notice";
 import { getMyParentVerification } from "@/lib/guardian-verification.functions";
@@ -38,8 +40,6 @@ export const Route = createFileRoute("/signup/parent/athletes")({
   component: ParentAthletesPage,
 });
 
-const PENDING_PARENT_COACH_CODE_KEY = "gradus.pendingParentCoachCode";
-
 function ParentAthletesPage() {
   const { code: searchCode } = Route.useSearch();
   const navigate = useNavigate();
@@ -58,27 +58,30 @@ function ParentAthletesPage() {
 
   // Editable coach-invite code. Prefill from the `?code=` URL param (set by
   // /signup/parent when it forwarded a `/i/CODE` invite) or from the
-  // sessionStorage stash that survives the Google OAuth round-trip.
+  // saved copy that survives the Google round-trip and the confirmation
+  // email opening a new tab (pending-parent-invite.ts).
   const [code, setCode] = useState<string>(searchCode ?? "");
   useEffect(() => {
     if (searchCode) {
       setCode(searchCode);
+      // The link brought it; the saved copy isn't needed any more.
+      clearPendingParentInvite();
       return;
     }
-    try {
-      const stashed = sessionStorage.getItem(PENDING_PARENT_COACH_CODE_KEY);
-      if (stashed && /^[A-Z2-9]{8}$/.test(stashed)) {
+    let cancelled = false;
+    // Only the account that signed up gets a code saved for its email.
+    void supabase.auth.getSession().then(({ data }) => {
+      if (cancelled) return;
+      const stashed = readPendingParentInvite(data.session?.user?.email ?? null);
+      clearPendingParentInvite();
+      if (stashed) {
         setCode(stashed);
         navigate({ to: "/signup/parent/athletes", search: { code: stashed }, replace: true });
       }
-    } catch {
-      /* ignore */
-    }
-    try {
-      sessionStorage.removeItem(PENDING_PARENT_COACH_CODE_KEY);
-    } catch {
-      /* ignore */
-    }
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [searchCode, navigate]);
 
   const trimmedCode = code.trim().toUpperCase();

@@ -23,6 +23,7 @@ import {
   shortDate,
 } from "@/components/admin/marketplace-ui";
 import { PurchaseList } from "@/components/admin/marketplace-purchases";
+import { PlanMarkdown } from "@/components/plan-markdown";
 
 export const Route = createFileRoute("/_authenticated/admin/marketplace/listings/$planId")({
   component: ListingDetail,
@@ -165,9 +166,10 @@ function ListingDetail() {
       <Section title="Description">
         <Panel className="p-4">
           {l.description ? (
-            <p className="whitespace-pre-wrap text-[15px] leading-relaxed text-text-primary">
-              {l.description}
-            </p>
+            <PlanMarkdown
+              text={l.description}
+              className="text-[15px] leading-relaxed text-text-primary"
+            />
           ) : (
             <p className="text-sm text-text-tertiary">No description.</p>
           )}

@@ -11,10 +11,15 @@
 -- anyone bound to it is remembered and pauses whoever binds later.
 --
 -- Service role only: the server writes both tables; no client policies.
+-- `user_id` names an auth user but carries no foreign key (the platform does
+-- not allow keys into the auth schema): `deleteAuthUser`
+-- (src/lib/auth-user-deletion.server.ts) deletes the account's rows before it
+-- removes the user. Deleting the athlete row still cascades.
 -- Additive. Safe to apply before or after the deploy that uses it.
 
 CREATE TABLE IF NOT EXISTS public.play_age_signal_installs (
-  user_id uuid NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+  -- The auth user that reported the install. No foreign key: see the header.
+  user_id uuid NOT NULL,
   install_id text NOT NULL,
   -- The athlete row of that account at the time of binding (deletion cascades).
   athlete_id uuid NOT NULL REFERENCES public.athletes(id) ON DELETE CASCADE,
@@ -26,9 +31,9 @@ CREATE INDEX IF NOT EXISTS play_age_signal_installs_install_idx
   ON public.play_age_signal_installs (install_id);
 CREATE INDEX IF NOT EXISTS play_age_signal_installs_athlete_idx
   ON public.play_age_signal_installs (athlete_id);
+GRANT ALL ON public.play_age_signal_installs TO service_role;
 ALTER TABLE public.play_age_signal_installs ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON public.play_age_signal_installs FROM PUBLIC, anon, authenticated;
-GRANT ALL ON public.play_age_signal_installs TO service_role;
 
 CREATE TABLE IF NOT EXISTS public.play_revoked_installs (
   install_id text PRIMARY KEY,
@@ -37,6 +42,6 @@ CREATE TABLE IF NOT EXISTS public.play_revoked_installs (
   -- The import that carried it (see webhook_receipts, source google_play).
   imported_at timestamptz NOT NULL DEFAULT now()
 );
+GRANT ALL ON public.play_revoked_installs TO service_role;
 ALTER TABLE public.play_revoked_installs ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON public.play_revoked_installs FROM PUBLIC, anon, authenticated;
-GRANT ALL ON public.play_revoked_installs TO service_role;

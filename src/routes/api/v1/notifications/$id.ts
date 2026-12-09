@@ -4,6 +4,7 @@ import { defineApiRoute } from "@/lib/api/define-route";
 import { requireContext } from "@/lib/api/auth";
 import { okSchema } from "@/lib/api/onboarding-schema";
 import { clearNotification } from "@/lib/notifications.server";
+import { dismissDraftReminders } from "@/lib/coach-reminders.server";
 
 const notificationId = (params: Record<string, string>) => z.string().uuid().parse(params.id);
 
@@ -21,8 +22,10 @@ export const Route = createFileRoute("/api/v1/notifications/$id")({
       summary: "Clear one notification from the caller's inbox",
       output: okSchema,
       handler: async ({ ctx, params }) => {
-        const { userId, supabase } = requireContext(ctx);
-        return clearNotification({ userId, supabase }, notificationId(params));
+        const { userId, supabase, admin } = requireContext(ctx);
+        return clearNotification({ userId, supabase }, notificationId(params), () =>
+          dismissDraftReminders(admin, userId),
+        );
       },
     }),
   },

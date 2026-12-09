@@ -10,6 +10,7 @@
  * web dialog can import them without reaching this module.
  */
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
+import { deleteAuthUser, releaseStoreRowsForUser } from "./auth-user-deletion.server";
 
 export type DeletionRole = "coach" | "parent" | "athlete" | "unknown";
 
@@ -173,6 +174,32 @@ export async function listOrphanedMinors(userId: string): Promise<OrphanedMinor[
 
 export type MinorChoice = { athleteId: string; action: "keep" | "delete" };
 
+/** Release store rows for the minors this deletion will remove. */
+async function releaseMinorStoreRows(
+  userId: string,
+  choiceFor: Map<string, MinorChoice["action"]>,
+): Promise<void> {
+  const ids = [...choiceFor].filter(([, a]) => a === "delete").map(([id]) => id);
+  if (ids.length === 0) return;
+  // Only athletes the delete branch will really remove: this parent's minors
+  // with their own sign-in and no other guardian. The choices come from the
+  // request, and anyone else (transferred, adult) keeps their store rows.
+  const wanted = new Set(ids);
+  const minors = (await listOrphanedMinors(userId)).filter((m) => wanted.has(m.id));
+  if (minors.length === 0) return;
+  const { data: athletes, error } = await supabaseAdmin
+    .from("athletes")
+    .select("user_id")
+    .in(
+      "id",
+      minors.map((m) => m.id),
+    );
+  if (error) throw new Error(error.message);
+  for (const a of athletes ?? []) {
+    if (a.user_id) await releaseStoreRowsForUser(supabaseAdmin, a.user_id);
+  }
+}
+
 export async function deleteAccountForUser(
   userId: string,
   email: string | null,
@@ -189,6 +216,12 @@ export async function deleteAccountForUser(
   // Play subscription from renewing (Android PRD §6.8 B 10, N105). A failure
   // stops the deletion, so nobody is left paying for an account that is gone.
   if (options.stopPlayRenewal) await stopPlayRenewalFor(supabaseAdmin, userId);
+
+  // Also before anything is gone: release the store rows of each minor the
+  // parent chose to delete. A failure throws and stops the whole deletion,
+  // so it can be retried, rather than purging the athlete with their
+  // sign-in left behind or quietly keeping a child the parent asked to delete.
+  await releaseMinorStoreRows(userId, choiceFor);
 
   await deleteVoiceNotes(userId);
 
@@ -246,9 +279,13 @@ export async function deleteAccountForUser(
         if (choiceFor.get(athlete.id) === "delete") {
           await supabaseAdmin.from("athletes").update({ parent_id: null }).eq("id", athlete.id);
           const athleteUserId = athlete.user_id;
+          // Their store rows were released at the top (releaseMinorStoreRows).
           await purgeAthlete(athlete.id);
-          const { error } = await supabaseAdmin.auth.admin.deleteUser(athleteUserId);
-          if (error) console.error("[account-deletion] athlete auth delete failed", error);
+          try {
+            await deleteAuthUser(supabaseAdmin, athleteUserId);
+          } catch (error) {
+            console.error("[account-deletion] athlete auth delete failed", error);
+          }
           athletesDeleted += 1;
         } else {
           // guardian_email stays on file so recaps and copies keep reaching
@@ -323,8 +360,7 @@ export async function deleteAccountForUser(
   }
 
   // Last: removing the auth user tombstones their messages via the DB trigger.
-  const { error: delErr } = await supabaseAdmin.auth.admin.deleteUser(userId);
-  if (delErr) throw new Error(delErr.message);
+  await deleteAuthUser(supabaseAdmin, userId);
 
   return { role, athletesDeleted, athletesTransferred };
 }

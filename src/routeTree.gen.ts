@@ -30,6 +30,7 @@ import { Route as AuthenticatedCoachRouteImport } from './routes/_authenticated/
 import { Route as AuthenticatedOrgAdminRouteImport } from './routes/_authenticated/org-admin'
 import { Route as AuthenticatedParentRouteImport } from './routes/_authenticated/parent'
 import { Route as AuthConfirmRouteImport } from './routes/auth.confirm'
+import { Route as AuthEmailConfirmedRouteImport } from './routes/auth.email-confirmed'
 import { Route as AuthHandoffRouteImport } from './routes/auth.handoff'
 import { Route as BoardIndexRouteImport } from './routes/board.index'
 import { Route as BoardSlugRouteImport } from './routes/board.$slug'
@@ -541,6 +542,11 @@ const AuthenticatedParentRoute = AuthenticatedParentRouteImport.update({
 const AuthConfirmRoute = AuthConfirmRouteImport.update({
   id: '/auth/confirm',
   path: '/auth/confirm',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AuthEmailConfirmedRoute = AuthEmailConfirmedRouteImport.update({
+  id: '/auth/email-confirmed',
+  path: '/auth/email-confirmed',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AuthHandoffRoute = AuthHandoffRouteImport.update({
@@ -2844,6 +2850,7 @@ export interface FileRoutesByFullPath {
   '/org-admin': typeof AuthenticatedOrgAdminRouteWithChildren
   '/parent': typeof AuthenticatedParentRouteWithChildren
   '/auth/confirm': typeof AuthConfirmRoute
+  '/auth/email-confirmed': typeof AuthEmailConfirmedRoute
   '/auth/handoff': typeof AuthHandoffRoute
   '/board/$slug': typeof BoardSlugRoute
   '/coaches/profile': typeof CoachesProfileRoute
@@ -3267,6 +3274,7 @@ export interface FileRoutesByTo {
   '/.well-known/apple-app-site-association': typeof DotwellKnownAppleAppSiteAssociationRoute
   '/.well-known/assetlinks.json': typeof DotwellKnownAssetlinksDotjsonRoute
   '/auth/confirm': typeof AuthConfirmRoute
+  '/auth/email-confirmed': typeof AuthEmailConfirmedRoute
   '/auth/handoff': typeof AuthHandoffRoute
   '/board/$slug': typeof BoardSlugRoute
   '/coaches/profile': typeof CoachesProfileRoute
@@ -3696,6 +3704,7 @@ export interface FileRoutesById {
   '/_authenticated/org-admin': typeof AuthenticatedOrgAdminRouteWithChildren
   '/_authenticated/parent': typeof AuthenticatedParentRouteWithChildren
   '/auth/confirm': typeof AuthConfirmRoute
+  '/auth/email-confirmed': typeof AuthEmailConfirmedRoute
   '/auth/handoff': typeof AuthHandoffRoute
   '/board/$slug': typeof BoardSlugRoute
   '/coaches/profile': typeof CoachesProfileRoute
@@ -4126,6 +4135,7 @@ export interface FileRouteTypes {
     | '/org-admin'
     | '/parent'
     | '/auth/confirm'
+    | '/auth/email-confirmed'
     | '/auth/handoff'
     | '/board/$slug'
     | '/coaches/profile'
@@ -4549,6 +4559,7 @@ export interface FileRouteTypes {
     | '/.well-known/apple-app-site-association'
     | '/.well-known/assetlinks.json'
     | '/auth/confirm'
+    | '/auth/email-confirmed'
     | '/auth/handoff'
     | '/board/$slug'
     | '/coaches/profile'
@@ -4977,6 +4988,7 @@ export interface FileRouteTypes {
     | '/_authenticated/org-admin'
     | '/_authenticated/parent'
     | '/auth/confirm'
+    | '/auth/email-confirmed'
     | '/auth/handoff'
     | '/board/$slug'
     | '/coaches/profile'
@@ -5402,6 +5414,7 @@ export interface RootRouteChildren {
   DotwellKnownAppleAppSiteAssociationRoute: typeof DotwellKnownAppleAppSiteAssociationRoute
   DotwellKnownAssetlinksDotjsonRoute: typeof DotwellKnownAssetlinksDotjsonRoute
   AuthConfirmRoute: typeof AuthConfirmRoute
+  AuthEmailConfirmedRoute: typeof AuthEmailConfirmedRoute
   AuthHandoffRoute: typeof AuthHandoffRoute
   BoardSlugRoute: typeof BoardSlugRoute
   CoachesProfileRoute: typeof CoachesProfileRoute
@@ -5860,6 +5873,13 @@ declare module '@tanstack/react-router' {
       path: '/auth/confirm'
       fullPath: '/auth/confirm'
       preLoaderRoute: typeof AuthConfirmRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/auth/email-confirmed': {
+      id: '/auth/email-confirmed'
+      path: '/auth/email-confirmed'
+      fullPath: '/auth/email-confirmed'
+      preLoaderRoute: typeof AuthEmailConfirmedRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/auth/handoff': {
@@ -9052,6 +9072,7 @@ const rootRouteChildren: RootRouteChildren = {
     DotwellKnownAppleAppSiteAssociationRoute,
   DotwellKnownAssetlinksDotjsonRoute: DotwellKnownAssetlinksDotjsonRoute,
   AuthConfirmRoute: AuthConfirmRoute,
+  AuthEmailConfirmedRoute: AuthEmailConfirmedRoute,
   AuthHandoffRoute: AuthHandoffRoute,
   BoardSlugRoute: BoardSlugRoute,
   CoachesProfileRoute: CoachesProfileRoute,

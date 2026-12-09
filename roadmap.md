@@ -1,7 +1,13 @@
+## Pending migrations — December 5
+- [x] Apply Play age-signal installs; verified both tables, server-only grants, row protection, athlete cascade and primary keys; related tests pass.
+- [x] Apply corrected App Store and Play subscription migrations without scheduled jobs; verified both tables, server-only grants, row protection and exact saved projection function bodies. Follow-up migrations complete the combined-store operation and preserve Apple-only compatibility. All 169 related subscription/guard/signup tests pass; no purchases, emails or publishing.
+- [x] Apply corrected signup exact-match migration; verified the exact saved function body and server-only execution. No direct account deletion is included.
+- [ ] Subscription reconciliation scheduling remains a separate launch prerequisite: saved migrations intentionally omit jobs; configure an approved scheduler before enabling Apple or Google purchases.
+
 
 ## Pending migrations — November 29
 - [x] Apply Live Board platform migration; iOS/Android constraint and platform-scoped unique key verified in the live database.
-- [ ] App Store subscriptions, Play subscriptions and Play age-signal installs: saved SQL introduces prohibited foreign keys to auth.users; blocked pending corrected account-linking definitions. Subscription jobs also require review of their 96-runs-per-day schedules before application.
+- [x] Previous blockers corrected in saved SQL: account IDs now have no auth foreign keys and subscription jobs run hourly; application tracked above.
 
 ## Pending migrations — November 25
 - [x] Complete the saved security re-check, including the previously held-back club-admin lookup restriction; database permissions and profile guards verified.

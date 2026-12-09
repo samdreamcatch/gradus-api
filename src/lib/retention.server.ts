@@ -86,6 +86,8 @@ export interface RetentionNoticeArgs {
 
 export interface DormantSweepDeps {
   purgeAthlete: (athleteId: string) => Promise<void>;
+  /** Unbind the account's store rows first, so a failure here leaves the athlete for the next sweep. */
+  releaseStoreRows?: (userId: string) => Promise<void>;
   /** The raw auth deletion; the tombstone is `recordDeletion`'s job. */
   deleteAuthUser: (userId: string) => Promise<void>;
   /** The `deleted_accounts` row, written before the purge, login or not. */
@@ -413,6 +415,7 @@ export async function sweepDormantMinorAthletes(
         await stamp(row.id, { retention_checked_at: now.toISOString() });
         continue;
       }
+      if (row.user_id) await deps.releaseStoreRows?.(row.user_id);
       await deps.recordDeletion({ athleteId: row.id, userId: row.user_id });
       await deps.purgeAthlete(row.id);
       if (row.user_id) await deps.deleteAuthUser(row.user_id);
@@ -439,9 +442,13 @@ async function defaultDormantDeps(): Promise<DormantSweepDeps> {
   ]);
   return {
     purgeAthlete,
+    releaseStoreRows: async (userId) => {
+      const { releaseStoreRowsForUser } = await import("./auth-user-deletion.server");
+      await releaseStoreRowsForUser(supabaseAdmin, userId);
+    },
     deleteAuthUser: async (userId) => {
-      const { error } = await supabaseAdmin.auth.admin.deleteUser(userId);
-      if (error) throw new Error(error.message);
+      const { deleteAuthUser } = await import("./auth-user-deletion.server");
+      await deleteAuthUser(supabaseAdmin, userId);
     },
     recordDeletion: async ({ athleteId, userId }) => {
       // `deleted_accounts.user_id` is NOT NULL; a parent-managed minor has no

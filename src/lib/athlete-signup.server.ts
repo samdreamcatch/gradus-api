@@ -243,6 +243,7 @@ export async function signupAthleteWithUsername(
     .eq("id", athleteId)
     .is("user_id", null);
   if (upd.error) {
+    // A user made a moment ago owns no store rows, so the plain delete is enough.
     await admin.auth.admin.deleteUser(newUserId).catch(() => {});
     // Unique-violation on athletes.username — race for the same name.
     if ((upd.error as { code?: string }).code === "23505") {
