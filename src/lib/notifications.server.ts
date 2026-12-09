@@ -205,7 +205,10 @@ export async function markNotificationsRead(
 export async function clearNotification(
   ctx: NotificationsContext,
   id: string,
+  onDraftReminderCleared?: () => Promise<void>,
 ): Promise<{ ok: true }> {
+  // Clearing a draft reminder dismisses it ("until they dismiss", coach-reminders.server.ts).
+  if (onDraftReminderCleared && (await hasDraftReminder(ctx, id))) await onDraftReminderCleared();
   const { error } = await untyped(ctx.supabase)
     .from("notifications")
     .delete()
@@ -216,13 +219,29 @@ export async function clearNotification(
 }
 
 /** `DELETE /api/v1/notifications`: clear the caller's whole inbox. */
-export async function clearAllNotifications(ctx: NotificationsContext): Promise<{ ok: true }> {
+export async function clearAllNotifications(
+  ctx: NotificationsContext,
+  onDraftReminderCleared?: () => Promise<void>,
+): Promise<{ ok: true }> {
+  if (onDraftReminderCleared && (await hasDraftReminder(ctx))) await onDraftReminderCleared();
   const { error } = await untyped(ctx.supabase)
     .from("notifications")
     .delete()
     .eq("user_id", ctx.userId);
   if (error && !isMissingTable(error)) dbError(error);
   return { ok: true };
+}
+
+/** A draft reminder in the caller's inbox (that one row, or any when no id is given). */
+async function hasDraftReminder(ctx: NotificationsContext, id?: string): Promise<boolean> {
+  let q = untyped(ctx.supabase)
+    .from("notifications")
+    .select("id")
+    .eq("user_id", ctx.userId)
+    .eq("type", "draft_reminder");
+  if (id) q = q.eq("id", id);
+  const { data, error } = await q.limit(1);
+  return !error && (data ?? []).length > 0;
 }
 
 /** Inbox rows keep more than the 160-character push body, but not unbounded text. */

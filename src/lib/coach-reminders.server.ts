@@ -4,21 +4,25 @@
  * Times are America/New_York, like the lesson reminders and practice nudges (there's no
  * per-coach timezone yet). Each goes out as a push and an inbox notification.
  *
- * Unfinished draft: a marketplace draft the coach started (a real title, or a move) and
- * hasn't touched for 3 days, then once more at 10 days, then never again. Editing it starts
- * over. Coach Pro only (they're the ones who can publish), one draft reminder a coach a
- * day, several drafts in one ("You have 3 unfinished plans"). Sent 10 AM–1 PM.
+ * Unfinished draft (client, 2026-12-09: "1x per week until they dismiss"): a marketplace
+ * draft the coach started (a real title, or a move), once a week after its last edit (7, 14,
+ * 21 … days) until the coach dismisses the reminder by clearing it from their inbox. Editing
+ * the draft starts over, dismissed or not. Coach Pro only (they're the ones who can publish),
+ * one draft reminder a coach a day, several drafts in one ("You have 3 unfinished plans").
+ * Sent 10 AM–1 PM.
  *
- * Earnings waiting on payout setup: sales delivered while the coach isn't on Stripe
- * (`awaiting_coach_setup`). The first goes out within the hour of the first waiting sale
- * (8 AM–9 PM), then 2 days and 7 days after it, then weekly while money is still waiting
- * (10 AM–1 PM). Setting up payouts stops them.
+ * Earnings waiting on payout setup (client, 2026-12-09): sales delivered while the coach
+ * isn't on Stripe (`awaiting_coach_setup`). The first 24 hours after the first waiting sale
+ * (8 AM–9 PM), then every 7 days with no maximum (10 AM–1 PM). Setting up payouts stops them.
+ * Once money has waited longer than a month, support@gradussports.com gets one email about
+ * that coach, so the team can help them get paid.
  *
  * Suspended sellers get neither. Each reminder is claimed in `coach_reminders_sent`
  * before it's pushed, so a retried run never sends one twice.
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/integrations/supabase/types";
+import { buildAppEmailPayload } from "./email-queue-payload";
 import { notifyUsers, type PushDeps } from "./push-notify.server";
 import { suspendedCoachIds } from "./seller-suspension.server";
 
@@ -29,11 +33,15 @@ const untyped = (client: Admin) => client as unknown as Untyped;
 
 const TZ = "America/New_York";
 const DAY_MS = 24 * 60 * 60 * 1000;
-/** Draft reminders: days after the last edit. */
-export const DRAFT_REMINDER_DAYS = [3, 10] as const;
-/** Payout reminders after the first: days after the first waiting sale, then every 7 days. */
-export const PAYOUT_REMINDER_DAYS = [2, 7] as const;
+/** Draft reminders: every this many days after the last edit, until dismissed. */
+export const DRAFT_REPEAT_DAYS = 7;
+/** The first payout reminder: this long after the first waiting sale. */
+export const PAYOUT_FIRST_AFTER_MS = 24 * 60 * 60 * 1000;
+/** Payout reminders after the first: every this many days, no maximum. */
 export const PAYOUT_REPEAT_DAYS = 7;
+/** Money waiting longer than this flags the coach to support (once per wait). */
+export const PAYOUT_FLAG_AFTER_DAYS = 30;
+export const PAYOUT_FLAG_RECIPIENTS = ["support@gradussports.com"];
 /** New York hours the reminders go out (start inclusive, end exclusive). */
 export const MORNING_HOURS = [10, 13] as const;
 export const DAYTIME_HOURS = [8, 21] as const;
@@ -56,19 +64,24 @@ export function newYorkClock(now: Date): { date: string; hour: number } {
 const within = (hour: number, [from, to]: readonly [number, number]) => hour >= from && hour < to;
 
 /**
- * Which draft reminder is due for one draft, if any: 2 from 10 days idle (only once), else
- * 1 from 3 days idle. A draft already past 10 days gets the second only, never both.
+ * Which draft reminder is due for one draft, if any: week n of being idle is stage n (7 days
+ * is 1, 14 days is 2, …), each once. A missed week isn't made up: only the current one goes.
+ * Nothing once the coach dismissed this draft's reminders (until they edit it again).
  */
-export function draftStageDue(idleMs: number, sentStages: Set<number>): 1 | 2 | null {
-  if (sentStages.has(2)) return null;
-  if (idleMs >= DRAFT_REMINDER_DAYS[1] * DAY_MS) return 2;
-  if (idleMs >= DRAFT_REMINDER_DAYS[0] * DAY_MS && !sentStages.has(1)) return 1;
-  return null;
+export function draftStageDue(
+  idleMs: number,
+  sentStages: Set<number>,
+  dismissed = false,
+): number | null {
+  if (dismissed) return null;
+  const week = Math.floor(idleMs / (DRAFT_REPEAT_DAYS * DAY_MS));
+  if (week < 1 || sentStages.has(week)) return null;
+  return week;
 }
 
 /**
- * Which payout reminder is due: the first any daytime hour, then (mornings only) 2 and 7
- * days after the first waiting sale, then 7 days after the last one sent.
+ * Which payout reminder is due: the first 24 hours after the first waiting sale (any daytime
+ * hour), then (mornings only) 7 days after the last one sent, with no maximum.
  */
 export function payoutStageDue(args: {
   sentCount: number;
@@ -78,11 +91,10 @@ export function payoutStageDue(args: {
   hour: number;
 }): number | null {
   const { sentCount, waitingSinceMs, lastSentAt, now, hour } = args;
-  if (sentCount === 0) return within(hour, DAYTIME_HOURS) ? 1 : null;
-  if (!within(hour, MORNING_HOURS)) return null;
-  if (sentCount < PAYOUT_REMINDER_DAYS.length + 1) {
-    return waitingSinceMs >= PAYOUT_REMINDER_DAYS[sentCount - 1]! * DAY_MS ? sentCount + 1 : null;
+  if (sentCount === 0) {
+    return within(hour, DAYTIME_HOURS) && waitingSinceMs >= PAYOUT_FIRST_AFTER_MS ? 1 : null;
   }
+  if (!within(hour, MORNING_HOURS)) return null;
   if (lastSentAt && now.getTime() - lastSentAt.getTime() >= PAYOUT_REPEAT_DAYS * DAY_MS) {
     return sentCount + 1;
   }
@@ -138,7 +150,9 @@ type Coach = {
 };
 type SentRow = {
   coach_id: string;
-  kind: "draft" | "payout_setup";
+  /** `draft_dismissed`: the coach cleared a draft reminder (plan_id, anchor_at: that edit).
+   *  `payout_flag`: support was emailed about this wait (anchor_at: the oldest waiting sale). */
+  kind: "draft" | "payout_setup" | "draft_dismissed" | "payout_flag";
   plan_id: string | null;
   stage: number;
   anchor_at: string;
@@ -164,6 +178,8 @@ async function claim(admin: Admin, row: Omit<SentRow, "sent_at">): Promise<boole
 export interface CoachRemindersReport {
   drafts: number;
   payouts: number;
+  /** Coaches flagged to support for money waiting over a month. */
+  flags: number;
 }
 
 export async function runCoachReminders(
@@ -173,7 +189,7 @@ export async function runCoachReminders(
   const { admin } = ctx;
   const now = ctx.now ?? new Date();
   const { date: today, hour } = newYorkClock(now);
-  const report: CoachRemindersReport = { drafts: 0, payouts: 0 };
+  const report: CoachRemindersReport = { drafts: 0, payouts: 0, flags: 0 };
   // Nothing goes out at night: skip the reads too.
   if (!within(hour, DAYTIME_HOURS)) return report;
 
@@ -265,14 +281,12 @@ export async function runCoachReminders(
       for (const d of list) {
         const editedMs = Math.max(new Date(d.updated_at).getTime(), lastMove.get(d.id) ?? 0);
         const anchor = new Date(editedMs).toISOString();
-        const stages = new Set(
-          sent
-            .filter(
-              (s) => s.kind === "draft" && s.plan_id === d.id && sameInstant(s.anchor_at, anchor),
-            )
-            .map((s) => s.stage),
+        const forThisEdit = sent.filter(
+          (s) => s.plan_id === d.id && sameInstant(s.anchor_at, anchor),
         );
-        const stage = draftStageDue(now.getTime() - editedMs, stages);
+        const stages = new Set(forThisEdit.filter((s) => s.kind === "draft").map((s) => s.stage));
+        const dismissed = forThisEdit.some((s) => s.kind === "draft_dismissed");
+        const stage = draftStageDue(now.getTime() - editedMs, stages, dismissed);
         if (!stage) continue;
         const ok = await claim(admin, {
           coach_id: coachId,
@@ -307,8 +321,30 @@ export async function runCoachReminders(
   }
   for (const [coachId, w] of waitingByCoach) {
     const coach = coaches.get(coachId);
-    if (!coach || payoutsReady(coach) || sentToday(coachId, "payout_setup")) continue;
+    if (!coach || payoutsReady(coach)) continue;
     const anchor = new Date(w.since).toISOString();
+    // Waiting over a month: support hears about it once, so they can help get the coach paid.
+    if (now.getTime() - w.since > PAYOUT_FLAG_AFTER_DAYS * DAY_MS) {
+      const flagged = sent.some(
+        (s) =>
+          s.coach_id === coachId && s.kind === "payout_flag" && sameInstant(s.anchor_at, anchor),
+      );
+      if (
+        !flagged &&
+        (await claim(admin, {
+          coach_id: coachId,
+          kind: "payout_flag",
+          plan_id: null,
+          stage: 1,
+          anchor_at: anchor,
+          local_date: today,
+        }))
+      ) {
+        await emailPayoutFlag(admin, coach, w, anchor);
+        report.flags += 1;
+      }
+    }
+    if (sentToday(coachId, "payout_setup")) continue;
     const earlier = sent
       .filter(
         (s) =>
@@ -346,4 +382,138 @@ export async function runCoachReminders(
     report.payouts += 1;
   }
   return report;
+}
+
+const SITE_NAME = "Gradus Training";
+const SENDER_DOMAIN = "support.gradussports.com";
+const FROM_DOMAIN = "gradussports.com";
+const SITE_URL = "https://gradus.training";
+
+/** The support email for a coach whose sales have waited on payout setup over a month. */
+export function payoutFlagEmail(args: {
+  coachName: string;
+  coachEmail: string | null;
+  coachId: string;
+  waitingCents: number;
+  sales: number;
+  waitingSince: string;
+  now: Date;
+}) {
+  const days = Math.floor((args.now.getTime() - new Date(args.waitingSince).getTime()) / DAY_MS);
+  const subject = `Coach waiting on payouts for ${days} days: ${args.coachName}`;
+  const lines = [
+    `${args.coachName} has had sales waiting on payout setup for ${days} days.`,
+    `Coach: ${args.coachName}${args.coachEmail ? ` <${args.coachEmail}>` : ""}`,
+    `Coach id: ${args.coachId}`,
+    `Waiting: ${money(args.waitingCents)} from ${args.sales} ${args.sales === 1 ? "sale" : "sales"}`,
+    `Oldest waiting sale: ${args.waitingSince.slice(0, 10)}`,
+    "They still get a reminder in the app every week. Reach out to help them set up payouts.",
+    `Admin: ${SITE_URL}/admin`,
+  ];
+  return { subject, lines };
+}
+
+/** Best effort: a failed email never stops the run (the claim keeps it to one try a wait). */
+async function emailPayoutFlag(
+  admin: Admin,
+  coach: Coach,
+  w: { cents: number; sales: number; since: number },
+  anchor: string,
+) {
+  try {
+    const [profile, user] = await Promise.all([
+      untyped(admin)
+        .from("coach_profiles")
+        .select("first_name, last_name")
+        .eq("id", coach.id)
+        .maybeSingle(),
+      // The email address is a nice-to-have: the flag goes out without it.
+      (async () => {
+        try {
+          return await admin.auth.admin.getUserById(coach.user_id);
+        } catch {
+          return null;
+        }
+      })(),
+    ]);
+    const p = profile?.data as { first_name?: string; last_name?: string } | null;
+    const coachName = `${p?.first_name ?? ""} ${p?.last_name ?? ""}`.trim() || "A coach";
+    const { subject, lines } = payoutFlagEmail({
+      coachName,
+      coachEmail: user?.data?.user?.email ?? null,
+      coachId: coach.id,
+      waitingCents: w.cents,
+      sales: w.sales,
+      waitingSince: anchor,
+      now: new Date(),
+    });
+    const text = lines.join("\n");
+    const esc = (t: string) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    const html = `<div style="font-family:system-ui,sans-serif;font-size:14px;line-height:1.6">${lines
+      .map((l) => `<p style="margin:0 0 6px">${esc(l)}</p>`)
+      .join("")}</div>`;
+    for (const to of PAYOUT_FLAG_RECIPIENTS) {
+      const messageId = `payout-flag-${coach.id}-${new Date(anchor).getTime()}-${to}`;
+      const { error: logError } = await untyped(admin).from("email_send_log").insert({
+        message_id: messageId,
+        template_name: "coach-payout-flag",
+        recipient_email: to,
+        status: "pending",
+      });
+      if (logError) continue;
+      const payload = buildAppEmailPayload({
+        messageId,
+        to,
+        from: `${SITE_NAME} <noreply@${FROM_DOMAIN}>`,
+        senderDomain: SENDER_DOMAIN,
+        subject,
+        html,
+        text,
+        label: "coach-payout-flag",
+        idempotencyKey: messageId,
+      });
+      await untyped(admin).rpc("enqueue_email", { queue_name: "transactional_emails", payload });
+    }
+  } catch (error) {
+    console.error("[coach-reminders] payout flag email failed", error);
+  }
+}
+
+/**
+ * The coach cleared a draft reminder from their inbox ("until they dismiss"): every draft it
+ * covered stops reminding until that draft is edited again. Best effort, like the inbox clear.
+ */
+export async function dismissDraftReminders(admin: Admin, userId: string, now = new Date()) {
+  try {
+    const { data: coachRow } = await untyped(admin)
+      .from("coach_profiles")
+      .select("id")
+      .eq("user_id", userId)
+      .maybeSingle();
+    const coachId = (coachRow as { id?: string } | null)?.id;
+    if (!coachId) return;
+    const { data } = await untyped(admin)
+      .from("coach_reminders_sent")
+      .select("plan_id, anchor_at")
+      .eq("coach_id", coachId)
+      .eq("kind", "draft");
+    const latest = new Map<string, string>();
+    for (const r of (data ?? []) as { plan_id: string; anchor_at: string }[]) {
+      const cur = latest.get(r.plan_id);
+      if (!cur || new Date(r.anchor_at) > new Date(cur)) latest.set(r.plan_id, r.anchor_at);
+    }
+    const { date } = newYorkClock(now);
+    for (const [planId, anchor] of latest) {
+      await claim(admin, {
+        coach_id: coachId,
+        kind: "draft_dismissed",
+        plan_id: planId,
+        stage: 1,
+        anchor_at: anchor,
+        local_date: date,
+      });
+    }
+  } catch (error) {
+    console.error("[coach-reminders] dismiss failed", error);
+  }
 }
